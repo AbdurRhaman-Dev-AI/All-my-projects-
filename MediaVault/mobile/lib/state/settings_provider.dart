@@ -51,12 +51,12 @@ class SettingsState {
   String folderLabelFor(String mediaType) {
     switch (mediaType.toLowerCase()) {
       case 'audio':
-        return audioFolderLabel ?? 'Downloads/MediaVault/Audio';
+        return audioFolderLabel ?? 'Music/MediaVault';
       case 'image':
       case 'carousel':
-        return imageFolderLabel ?? 'Downloads/MediaVault/Images';
+        return imageFolderLabel ?? 'Pictures/MediaVault (Gallery)';
       default:
-        return videoFolderLabel ?? 'Downloads/MediaVault/Videos';
+        return videoFolderLabel ?? 'Movies/MediaVault (Gallery)';
     }
   }
 

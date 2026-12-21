@@ -7,45 +7,10 @@ import '../../shared/widgets/empty_state.dart';
 import '../../state/queue_provider.dart';
 import '../../state/settings_provider.dart';
 import '../vault/media_detail_screen.dart';
-import 'widgets/batch_download_sheet.dart';
 import 'widgets/queue_job_card.dart';
 
 class QueueScreen extends ConsumerWidget {
   const QueueScreen({super.key});
-
-  Future<void> _openBatch(BuildContext context, WidgetRef ref) async {
-    final defaultFormat = ref.read(settingsProvider).defaultFormat;
-    final count = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => BatchDownloadSheet(
-        defaultFormat: defaultFormat,
-        onSubmit: ({
-          required urls,
-          required formatId,
-          required tags,
-          required playlistLimit,
-        }) async {
-          final created = await ref.read(queueProvider.notifier).enqueueBatch(
-                urls: urls,
-                formatId: formatId,
-                tags: tags,
-                playlistLimit: playlistLimit,
-              );
-          return created.length;
-        },
-      ),
-    );
-    if (count != null && count > 0 && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Queued $count item${count == 1 ? '' : 's'} — downloading at once',
-          ),
-        ),
-      );
-    }
-  }
 
   Future<void> _openJobMedia(
     BuildContext context,
@@ -138,14 +103,6 @@ class QueueScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () => _openBatch(context, ref),
-                  icon: const Icon(Icons.layers_rounded, size: 19),
-                  label: const Text(
-                    'Batch',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
                 if (queue.hasDone)
                   IconButton(
                     onPressed: () =>
@@ -158,13 +115,11 @@ class QueueScreen extends ConsumerWidget {
           ),
           Expanded(
             child: queue.jobs.isEmpty
-                ? EmptyState(
+                ? const EmptyState(
                     icon: Icons.queue_rounded,
                     title: 'No downloads yet',
                     subtitle:
-                        'Paste a link in Vault or tap Batch to queue as many links as you want.',
-                    actionLabel: 'Batch Download',
-                    onAction: () => _openBatch(context, ref),
+                        'Paste a link or tap Batch on the Vault home screen to start downloading.',
                   )
                 : ListView.separated(
                     cacheExtent: 400,
@@ -201,7 +156,8 @@ class QueueScreen extends ConsumerWidget {
                         onOpen: job.status == QueueStatus.completed
                             ? () => _openJobMedia(context, ref, job)
                             : null,
-                        onSaveToPhone: job.status == QueueStatus.completed
+                        onSaveToPhone: (job.status == QueueStatus.completed &&
+                                job.exportedPaths.isEmpty)
                             ? () => _exportJob(context, ref, job)
                             : null,
                         onRemove: !job.status.isActive

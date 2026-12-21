@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -99,9 +100,12 @@ object MediaStorageHelper {
         val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val resolver = context.applicationContext.contentResolver
 
-        // Custom user-picked SAF folder
-        if (!customTreeUri.isNullOrBlank()) {
-            val treeUri = Uri.parse(customTreeUri)
+        // Custom user-picked SAF folder (ignore blank or literal "null")
+        val cleanTreeUri = customTreeUri?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("null", ignoreCase = true)
+        }
+        if (cleanTreeUri != null) {
+            val treeUri = Uri.parse(cleanTreeUri)
             val tree = DocumentFile.fromTreeUri(context.applicationContext, treeUri)
                 ?: throw IllegalStateException("Selected folder is no longer accessible.")
             val created = tree.createFile(mimeType, safeName)
@@ -112,43 +116,106 @@ object MediaStorageHelper {
             return "${formatTreeUriLabel(treeUri)} / $safeName"
         }
 
-        // Default organized MediaStore subfolders
-        val subfolder = when (mediaType.lowercase()) {
-            "audio" -> "Audio"
-            "image", "carousel" -> "Images"
+        // Default native Gallery / Music / Files folders so media appears immediately
+        val typeLower = mediaType.lowercase()
+        val isAudio = typeLower == "audio"
+        val isImage = typeLower == "image" || typeLower == "carousel"
+        val fallbackSubfolder = when {
+            isAudio -> "Audio"
+            isImage -> "Images"
             else -> "Videos"
         }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/MediaVault/$subfolder"
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Could not create MediaStore entry.")
-            resolver.openOutputStream(uri)?.use { outStream ->
-                FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
-            } ?: throw IllegalStateException("Could not open MediaStore output stream.")
+            try {
+                val (collection, relativePath, displayPrefix) = when {
+                    isAudio -> Triple(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        "${Environment.DIRECTORY_MUSIC}/MediaVault",
+                        "Music/MediaVault"
+                    )
+                    isImage -> Triple(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        "${Environment.DIRECTORY_PICTURES}/MediaVault",
+                        "Pictures/MediaVault"
+                    )
+                    else -> Triple(
+                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                        "${Environment.DIRECTORY_MOVIES}/MediaVault",
+                        "Movies/MediaVault"
+                    )
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    if (isAudio) {
+                        put(MediaStore.Audio.Media.IS_MUSIC, 1)
+                    }
+                }
+                val uri = resolver.insert(collection, values)
+                    ?: throw IllegalStateException("Could not create MediaStore entry.")
+                resolver.openOutputStream(uri)?.use { outStream ->
+                    FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
+                } ?: throw IllegalStateException("Could not open MediaStore output stream.")
 
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            "Downloads/MediaVault/$subfolder/$safeName"
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                "$displayPrefix/$safeName"
+            } catch (_: Exception) {
+                // Fallback to Downloads/MediaVault if a rare codec/MIME is rejected
+                val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/MediaVault/$fallbackSubfolder"
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create MediaStore entry.")
+                resolver.openOutputStream(uri)?.use { outStream ->
+                    FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
+                } ?: throw IllegalStateException("Could not open MediaStore output stream.")
+
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                "Downloads/MediaVault/$fallbackSubfolder/$safeName"
+            }
         } else {
             @Suppress("DEPRECATION")
-            val downloadsDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "MediaVault/$subfolder"
-            )
-            if (!downloadsDir.exists()) downloadsDir.mkdirs()
-            val target = File(downloadsDir, safeName)
+            val (baseDir, displayPrefix) = when {
+                isAudio -> Pair(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                    "Music/MediaVault"
+                )
+                isImage -> Pair(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "Pictures/MediaVault"
+                )
+                else -> Pair(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    "Movies/MediaVault"
+                )
+            }
+            val targetDir = File(baseDir, "MediaVault")
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val target = File(targetDir, safeName)
             FileInputStream(source).use { inStream ->
                 FileOutputStream(target).use { outStream -> inStream.copyTo(outStream) }
             }
-            target.absolutePath
+            try {
+                MediaScannerConnection.scanFile(
+                    context.applicationContext,
+                    arrayOf(target.absolutePath),
+                    arrayOf(mimeType),
+                    null
+                )
+            } catch (_: Exception) {
+            }
+            "$displayPrefix/$safeName"
         }
     }
 

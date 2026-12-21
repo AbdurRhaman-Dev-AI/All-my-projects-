@@ -7,6 +7,7 @@ import 'package:mediavault/data/models/inspect_result.dart';
 import 'package:mediavault/data/models/media_item.dart';
 import 'package:mediavault/data/models/queue_job.dart';
 import 'package:mediavault/data/repositories/local_vault_repository.dart';
+import 'package:mediavault/state/settings_provider.dart';
 
 void main() {
   group('Platform normalization & Pinterest detection', () {
@@ -269,6 +270,33 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('Auto-save Gallery / Music defaults & exportedPaths', () {
+    test('SettingsState defaults to native Gallery and Music folders', () {
+      const s = SettingsState();
+      expect(s.folderLabelFor('video'), contains('Movies/MediaVault'));
+      expect(s.folderLabelFor('image'), contains('Pictures/MediaVault'));
+      expect(s.folderLabelFor('carousel'), contains('Pictures/MediaVault'));
+      expect(s.folderLabelFor('audio'), contains('Music/MediaVault'));
+    });
+
+    test('QueueJob preserves exportedPaths across JSON serialization', () {
+      final job = QueueJob(
+        jobId: 'exp_1',
+        url: 'https://instagram.com/reel/xyz',
+        platform: 'instagram',
+        creator: '@ig',
+        caption: 'Reel',
+        formatId: 'best_mp4',
+        status: QueueStatus.completed,
+        percent: 100.0,
+        exportedPaths: const ['Movies/MediaVault/Reel_exp_1.mp4'],
+        createdAt: DateTime.utc(2026, 12, 22),
+      );
+      final restored = QueueJob.fromJson(job.toJson());
+      expect(restored.exportedPaths, ['Movies/MediaVault/Reel_exp_1.mp4']);
     });
   });
 }

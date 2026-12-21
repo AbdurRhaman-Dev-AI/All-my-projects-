@@ -23,6 +23,7 @@ android {
 
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes += setOf(
                 "lib/x86/**",
                 "lib/x86_64/**",

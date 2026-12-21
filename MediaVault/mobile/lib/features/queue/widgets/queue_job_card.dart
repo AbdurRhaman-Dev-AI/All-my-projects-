@@ -124,26 +124,24 @@ class QueueJobCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 5),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        alignment: WrapAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _formatSummary(),
-                            style: AppTheme.monoStyle(
-                              fontSize: 12,
-                              color: scheme.outline,
-                            ),
-                          ),
-                          Text(
-                            _telemetryText(),
-                            style: AppTheme.monoStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        _formatSummary(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.monoStyle(
+                          fontSize: 12,
+                          color: scheme.outline,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _telemetryText(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.monoStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -213,19 +211,30 @@ class QueueJobCard extends StatelessWidget {
             if (job.status == QueueStatus.completed && job.mediaId != null) ...[
               if (job.exportedPaths.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
-                  'Saved: ${job.exportedPaths.first}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.monoStyle(
-                    fontSize: 11.5,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 15,
+                      color: AppColors.success,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        _savedBadgeLabel(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.monoStyle(
+                          fontSize: 11.5,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 8),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (onRemove != null)
                     IconButton(
@@ -238,20 +247,20 @@ class QueueJobCard extends StatelessWidget {
                       ),
                     ),
                   const Spacer(),
-                  if (onOpen != null) ...[
+                  if (onOpen != null)
                     OutlinedButton.icon(
                       onPressed: onOpen,
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
                       label: const Text('Open'),
                     ),
+                  if (job.exportedPaths.isEmpty && onSaveToPhone != null) ...[
                     const SizedBox(width: 8),
-                  ],
-                  if (onSaveToPhone != null)
                     FilledButton.tonalIcon(
                       onPressed: onSaveToPhone,
                       icon: const Icon(Icons.save_alt_rounded, size: 17),
                       label: const Text('Save'),
                     ),
+                  ],
                 ],
               ),
             ],
@@ -320,6 +329,12 @@ class QueueJobCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _savedBadgeLabel() {
+    final path = job.exportedPaths.first;
+    final dest = job.mediaType == 'audio' ? 'Saved to Music' : 'Saved to Gallery';
+    return '$dest · $path';
   }
 
   String _formatSummary() {

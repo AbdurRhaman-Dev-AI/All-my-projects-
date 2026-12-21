@@ -334,15 +334,15 @@ class DownloadForegroundService : Service() {
 
             val spec = job.optJSONObject("download_spec") ?: JSONObject()
             val mode = spec.optString("mode", "video").lowercase()
-            val videoUrl = spec.optString("video_url").takeIf { it.isNotBlank() }
-            val audioUrl = spec.optString("audio_url").takeIf { it.isNotBlank() }
+            val videoUrl = spec.optCleanString("video_url")
+            val audioUrl = spec.optCleanString("audio_url")
             val fileExt = spec.optString("file_ext", "mp4").ifBlank { "mp4" }
             val headers = jsonToStringMap(spec.optJSONObject("headers"))
             val imageUrls = jsonArrayToStrings(spec.optJSONArray("image_urls"))
             val caption = job.optString("caption", "MediaVault")
             val safeStem = buildSafeStem(caption, jobId)
             val autoExport = spec.optBoolean("auto_export", true)
-            val customTreeUri = spec.optString("custom_tree_uri").takeIf { it.isNotBlank() }
+            val customTreeUri = spec.optCleanString("custom_tree_uri")
             val estimatedTotal = spec.optLong("estimated_size_bytes", 0L)
             val startedAtMs = System.currentTimeMillis()
             val priorBytes = job.optLong("downloaded_bytes", 0L)
@@ -656,7 +656,7 @@ class DownloadForegroundService : Service() {
                 val thumbPath = cacheThumbnail(
                     root = root,
                     mediaId = mediaId,
-                    thumbnailUrl = job.optString("thumbnail_url").takeIf { it.startsWith("http") },
+                    thumbnailUrl = job.optCleanString("thumbnail_url")?.takeIf { it.startsWith("http") },
                     localFiles = producedPaths,
                     mediaType = mediaType,
                     headers = headers
@@ -700,7 +700,7 @@ class DownloadForegroundService : Service() {
                     put("file_paths", JSONArray(producedPaths))
                     if (thumbPath != null) put("thumbnail_path", thumbPath) else put("thumbnail_path", JSONObject.NULL)
                     put("file_size", totalSize)
-                    val res = job.optString("resolution").takeIf { it.isNotBlank() }
+                    val res = job.optCleanString("resolution")
                     if (res != null) put("resolution", res) else put("resolution", JSONObject.NULL)
                     val dur = spec.optInt("duration", -1)
                     if (dur > 0) put("duration", dur) else put("duration", JSONObject.NULL)
@@ -1493,6 +1493,12 @@ class DownloadForegroundService : Service() {
             }
         }
 
+        private fun JSONObject.optCleanString(key: String): String? {
+            if (isNull(key)) return null
+            val v = optString(key).trim()
+            return if (v.isEmpty() || v.equals("null", ignoreCase = true)) null else v
+        }
+
         private fun jsonToStringMap(obj: JSONObject?): Map<String, String> {
             if (obj == null) return emptyMap()
             val map = linkedMapOf<String, String>()
@@ -1647,7 +1653,7 @@ class DownloadForegroundService : Service() {
             sumPct += j.optDouble("percent", 0.0)
             if (idx == 0) {
                 firstCaption = j.optString("caption", "Media").take(46)
-                firstSpeed = j.optString("speed").takeIf { it.isNotBlank() && it != "null" }
+                firstSpeed = j.optCleanString("speed")
             }
         }
         val avgPct = if (jobs.isNotEmpty()) (sumPct / jobs.size).toInt() else 0

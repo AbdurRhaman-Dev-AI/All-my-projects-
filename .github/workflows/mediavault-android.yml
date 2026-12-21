@@ -50,17 +50,17 @@ jobs:
       - name: Build Split-ABI Release APKs (arm64-v8a + armeabi-v7a)
         run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/debug-info
 
-      - name: Prepare APK artifacts & verify both under 30 MB
+      - name: Prepare APK artifacts & verify both under 25 MB
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.1.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.1-armv7.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.2.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.2-armv7.apk
           ls -lh dist/
-          for f in dist/MediaVault-v3.2.1.apk dist/MediaVault-v3.2.1-armv7.apk; do
+          for f in dist/MediaVault-v3.2.2.apk dist/MediaVault-v3.2.2-armv7.apk; do
             SIZE=$(stat -c%s "$f")
             echo "$f bytes: $SIZE"
-            if [ "$SIZE" -ge 31457280 ]; then
-              echo "ERROR: $f ($SIZE bytes) exceeds 30 MB limit!"
+            if [ "$SIZE" -ge 26214400 ]; then
+              echo "ERROR: $f ($SIZE bytes) exceeds 25 MB limit!"
               exit 1
             fi
           done
@@ -68,27 +68,29 @@ jobs:
       - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v3.2.1-apks
+          name: MediaVault-v3.2.2-apks
           path: MediaVault/mobile/dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mediavault-v3.2.1
-          name: MediaVault Android v3.2.1 (Under 30 MB + YT Music Batch 20x + Pinterest + Background Downloads)
+          tag_name: mediavault-v3.2.2
+          name: MediaVault Android v3.2.2 (Under 15 MB + Auto-Save to Gallery + Home Batch)
           body: |
-            ## MediaVault Android v3.2.1 — Lightweight & Under 30 MB!
+            ## MediaVault Android v3.2.2 — Ultra-Light (~14 MB!) & Auto-Save to Gallery/Music
             Pick the APK matching your phone (**100% standalone — no PC or server required**):
-            - **`MediaVault-v3.2.1.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones.
-            - **`MediaVault-v3.2.1-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones.
+            - **`MediaVault-v3.2.2.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones (~14.4 MB).
+            - **`MediaVault-v3.2.2-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones (~13.9 MB).
 
-            ### What's New & Improved in v3.2.1
-            - **Under 30 MB split-per-ABI APKs:** Obfuscated AOT builds, tree-shaken icons, and stripped JVM/Kotlin packaging metadata.
-            - **Smooth 60/120fps & lightweight engine:** Coalesced 200ms queue progress batching, 2s throttled disk writes during active downloads, capped decoded image cache (60 MB), and optimized scroll cache extents.
-            - **YT Music / Mix Playlist Batch Download (20 at once):** Paste any YouTube playlist, YouTube Music playlist, or Mix (`list=RD...`, `OLAK5uy_...`, `PL...`), choose **Video / Audio / Image**, pick **resolution & estimated size**, and download up to **20 items simultaneously**.
-            - **Background downloads + Pause & Resume:** Native Android Foreground Service (`stopWithTask="false"`) with WakeLock/WifiLock, `.part` HTTP `Range` / chunked resume, and persistent `queue_history.json` across restarts.
-            - **Pinterest support (`pinterest.com` & `pin.it`):** Video Pins (MP4 + HLS), extracted `.m4a` audio, original/resized images, and Story/Carousel pins.
-            - **All core fixes:** Instagram filter fix, Video/Audio/Image sections with real probed sizes & resolutions, no search bar, larger readable minimalistic fonts, no queue/library limits, and reliable long/large video downloads.
+            ### What's New & Fixed in v3.2.2
+            - **Under 25 MB (~14 MB!) Ultra-Light APKs:** Enabled `useLegacyPackaging = true` for compressed native libs, obfuscated AOT builds, stripped JVM/Kotlin metadata, and resized app icon (`475 KB → 79 KB`).
+            - **Auto-Save Straight to Gallery, Music & Files:** Fixed the silent `"null"` `custom_tree_uri` bug and switched default destinations to native Android MediaStore collections:
+              - **Videos** → `Movies/MediaVault` (shows immediately in Gallery & Files)
+              - **Images** → `Pictures/MediaVault` (shows immediately in Gallery & Files)
+              - **Audio** → `Music/MediaVault` (shows immediately in Music & Files)
+            - **No Redundant Save Step:** Completed Queue cards now show a clean green **Saved to Gallery / Music** badge with only **Open** (fallback **Save** appears only if auto-save fails).
+            - **Batch Download Moved to Home Screen:** Tap the new **Batch** pill button right in the **Vault** home header to queue YT Music / Mix playlists (up to 20 simultaneously).
+            - **UI Polish:** Fixed speed/ETA mid-unit line wrapping (`40.1 KB/s · ETA ...`) and tightened snackbar timing (`2s`) when jumping to Queue.
           files: |
-            MediaVault/mobile/dist/MediaVault-v3.2.1.apk
-            MediaVault/mobile/dist/MediaVault-v3.2.1-armv7.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.2.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.2-armv7.apk

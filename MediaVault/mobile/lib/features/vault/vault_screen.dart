@@ -9,6 +9,7 @@ import '../../state/inspector_provider.dart';
 import '../../state/library_provider.dart';
 import '../../state/queue_provider.dart';
 import '../../state/settings_provider.dart';
+import '../queue/widgets/batch_download_sheet.dart';
 import 'media_detail_screen.dart';
 import 'widgets/inspect_sheet.dart';
 import 'widgets/media_grid_card.dart';
@@ -74,13 +75,54 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     );
 
     if (queued == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
         SnackBar(
-          content: const Text('Downloading in background...'),
+          duration: const Duration(seconds: 2),
+          content: const Text('Downloading & auto-saving to Gallery...'),
           action: SnackBarAction(
             label: 'Queue',
             textColor: AppColors.primary,
             onPressed: widget.onGoToQueue,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openBatch() async {
+    final defaultFormat = ref.read(settingsProvider).defaultFormat;
+    final count = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => BatchDownloadSheet(
+        defaultFormat: defaultFormat,
+        onSubmit: ({
+          required urls,
+          required formatId,
+          required tags,
+          required playlistLimit,
+        }) async {
+          final created = await ref.read(queueProvider.notifier).enqueueBatch(
+                urls: urls,
+                formatId: formatId,
+                tags: tags,
+                playlistLimit: playlistLimit,
+              );
+          return created.length;
+        },
+      ),
+    );
+    if (count != null && count > 0 && mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      widget.onGoToQueue();
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            'Queued $count item${count == 1 ? '' : 's'} — auto-saving to Gallery',
           ),
         ),
       );
@@ -153,6 +195,28 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                         ],
                       ),
                     ),
+                    FilledButton.tonalIcon(
+                      onPressed: _openBatch,
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            AppColors.primary.withValues(alpha: 0.18),
+                        foregroundColor: AppColors.secondary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        minimumSize: const Size(0, 36),
+                      ),
+                      icon: const Icon(Icons.layers_rounded, size: 17),
+                      label: const Text(
+                        'Batch',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     InkWell(
                       onTap: widget.onGoToSettings,
                       borderRadius: BorderRadius.circular(999),
