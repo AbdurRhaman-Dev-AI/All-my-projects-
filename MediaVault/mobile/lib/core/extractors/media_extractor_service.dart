@@ -7,6 +7,7 @@ import 'cookie_helper.dart';
 import 'facebook_extractor.dart';
 import 'instagram_extractor.dart';
 import 'pinterest_extractor.dart';
+import 'pornhub_extractor.dart';
 import 'tiktok_extractor.dart';
 import 'twitter_extractor.dart';
 import 'youtube_extractor.dart';
@@ -32,6 +33,7 @@ class MediaExtractorService {
     _youtube = YoutubeExtractor(_dio);
     _instagram = InstagramExtractor(_dio);
     _pinterest = PinterestExtractor(_dio);
+    _pornhub = PornhubExtractor(_dio);
     _twitter = TwitterExtractor(_dio);
     _facebook = FacebookExtractor(_dio);
     _tiktok = TikTokExtractor(_dio);
@@ -43,6 +45,7 @@ class MediaExtractorService {
   late final YoutubeExtractor _youtube;
   late final InstagramExtractor _instagram;
   late final PinterestExtractor _pinterest;
+  late final PornhubExtractor _pornhub;
   late final TwitterExtractor _twitter;
   late final FacebookExtractor _facebook;
   late final TikTokExtractor _tiktok;
@@ -154,6 +157,12 @@ class MediaExtractorService {
       );
     } else if (host.contains('tiktok.com')) {
       result = await _tiktok.inspect(
+        url,
+        cookiesPath: cookiesPath,
+        existingMediaId: existingMediaId,
+      );
+    } else if (host.contains('pornhub.')) {
+      result = await _pornhub.inspect(
         url,
         cookiesPath: cookiesPath,
         existingMediaId: existingMediaId,

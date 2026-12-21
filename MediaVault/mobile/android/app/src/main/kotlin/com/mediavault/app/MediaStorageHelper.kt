@@ -15,6 +15,8 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.Semaphore
 
@@ -86,6 +88,16 @@ object MediaStorageHelper {
         }
     }
 
+    // 256 KB buffer for fast multi-gigabyte MediaStore / SAF exports.
+    private fun fastCopy(input: InputStream, output: OutputStream) {
+        val buf = ByteArray(256 * 1024)
+        while (true) {
+            val read = input.read(buf)
+            if (read < 0) break
+            output.write(buf, 0, read)
+        }
+    }
+
     fun saveFileToDestination(
         context: Context,
         source: File,
@@ -111,7 +123,7 @@ object MediaStorageHelper {
             val created = tree.createFile(mimeType, safeName)
                 ?: throw IllegalStateException("Could not create file in selected folder.")
             resolver.openOutputStream(created.uri)?.use { outStream ->
-                FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
+                FileInputStream(source).use { inStream -> fastCopy(inStream, outStream) }
             } ?: throw IllegalStateException("Could not write to selected folder.")
             return "${formatTreeUriLabel(treeUri)} / $safeName"
         }
@@ -157,7 +169,7 @@ object MediaStorageHelper {
                 val uri = resolver.insert(collection, values)
                     ?: throw IllegalStateException("Could not create MediaStore entry.")
                 resolver.openOutputStream(uri)?.use { outStream ->
-                    FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
+                    FileInputStream(source).use { inStream -> fastCopy(inStream, outStream) }
                 } ?: throw IllegalStateException("Could not open MediaStore output stream.")
 
                 values.clear()
@@ -176,7 +188,7 @@ object MediaStorageHelper {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("Could not create MediaStore entry.")
                 resolver.openOutputStream(uri)?.use { outStream ->
-                    FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
+                    FileInputStream(source).use { inStream -> fastCopy(inStream, outStream) }
                 } ?: throw IllegalStateException("Could not open MediaStore output stream.")
 
                 values.clear()
@@ -204,7 +216,7 @@ object MediaStorageHelper {
             if (!targetDir.exists()) targetDir.mkdirs()
             val target = File(targetDir, safeName)
             FileInputStream(source).use { inStream ->
-                FileOutputStream(target).use { outStream -> inStream.copyTo(outStream) }
+                FileOutputStream(target).use { outStream -> fastCopy(inStream, outStream) }
             }
             try {
                 MediaScannerConnection.scanFile(

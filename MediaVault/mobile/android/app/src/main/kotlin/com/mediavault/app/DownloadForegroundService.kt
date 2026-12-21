@@ -12,6 +12,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +36,7 @@ class DownloadForegroundService : Service() {
 
     private class PausedException : Exception("Paused")
     private class CancelledException : Exception("Cancelled")
+    private class InsufficientStorageException(message: String) : IOException(message)
 
     private class ActiveTask(
         val jobId: String,
@@ -285,7 +287,7 @@ class DownloadForegroundService : Service() {
                     ).apply { setReferenceCounted(false) }
                 }
                 if (wakeLock?.isHeld == false) {
-                    wakeLock?.acquire(4 * 60 * 60 * 1000L) // up to 4h continuous download
+                    wakeLock?.acquire()
                 }
             } catch (_: Exception) {
             }
@@ -782,6 +784,26 @@ class DownloadForegroundService : Service() {
             if (task.paused.get()) throw PausedException()
         }
 
+        private fun ensureFreeSpace(targetFile: File, requiredBytes: Long) {
+            if (requiredBytes <= 0L) return
+            try {
+                val dir = targetFile.parentFile ?: targetFile
+                if (!dir.exists()) dir.mkdirs()
+                val stat = StatFs(dir.absolutePath)
+                val avail = stat.availableBytes
+                val safetyHeadroom = 50L * 1024L * 1024L // 50 MB buffer
+                if (avail < requiredBytes + safetyHeadroom) {
+                    throw InsufficientStorageException(
+                        "Not enough storage space (needs ${formatBytes(requiredBytes)}, ${formatBytes(avail)} free)."
+                    )
+                }
+            } catch (e: InsufficientStorageException) {
+                throw e
+            } catch (_: Exception) {
+                // Ignore StatFs errors on unusual filesystems and proceed with streaming download.
+            }
+        }
+
         private fun downloadMediaStream(
             urlStr: String,
             partFile: File,
@@ -900,6 +922,9 @@ class DownloadForegroundService : Service() {
                     var offset = if (append) existing else 0L
                     val contentLen = conn.contentLengthLong
                     val totalLen = parseTotalLength(conn.getHeaderField("Content-Range"), contentLen, offset)
+                    if (totalLen > offset) {
+                        ensureFreeSpace(partFile, totalLen - offset)
+                    }
 
                     RandomAccessFile(partFile, "rw").use { raf ->
                         if (!append) {
@@ -935,6 +960,8 @@ class DownloadForegroundService : Service() {
                 } catch (e: CancelledException) {
                     throw e
                 } catch (e: HttpFatalException) {
+                    throw e
+                } catch (e: InsufficientStorageException) {
                     throw e
                 } catch (e: Throwable) {
                     checkState(task)
@@ -1000,6 +1027,9 @@ class DownloadForegroundService : Service() {
                 finalizePart(partFile, finalFile)
                 onProgress(totalLen, totalLen)
                 return
+            }
+            if (totalLen > offset) {
+                ensureFreeSpace(partFile, totalLen - offset)
             }
 
             RandomAccessFile(partFile, "rw").use { raf ->
@@ -1319,12 +1349,18 @@ class DownloadForegroundService : Service() {
             val speedStr = if (speedBps > 512.0) "${formatBytes(speedBps.toLong())}/s" else null
             val etaStr = if (total > downloaded && speedBps > 1024.0) {
                 val remSec = ((total - downloaded) / speedBps).toLong()
-                if (remSec in 1L..86400L) {
-                    val h = remSec / 3600
-                    val m = (remSec % 3600) / 60
-                    val s = remSec % 60
-                    if (h > 0) "$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
-                    else "$m:${s.toString().padStart(2, '0')}"
+                if (remSec in 1L..(7L * 86400L)) {
+                    if (remSec >= 86400L) {
+                        val d = remSec / 86400L
+                        val h = (remSec % 86400L) / 3600L
+                        "${d}d ${h}h"
+                    } else {
+                        val h = remSec / 3600
+                        val m = (remSec % 3600) / 60
+                        val s = remSec % 60
+                        if (h > 0) "$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+                        else "$m:${s.toString().padStart(2, '0')}"
+                    }
                 } else null
             } else null
 
@@ -1413,7 +1449,7 @@ class DownloadForegroundService : Service() {
 
         private fun formatBytes(bytes: Long): String {
             if (bytes <= 0L) return "0 B"
-            val units = arrayOf("B", "KB", "MB", "GB")
+            val units = arrayOf("B", "KB", "MB", "GB", "TB")
             var v = bytes.toDouble()
             var idx = 0
             while (v >= 1024.0 && idx < units.size - 1) {

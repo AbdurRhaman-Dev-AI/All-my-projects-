@@ -1,6 +1,6 @@
 String formatBytes(int? bytes) {
   if (bytes == null || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   var value = bytes.toDouble();
   var idx = 0;
   while (value >= 1024 && idx < units.length - 1) {

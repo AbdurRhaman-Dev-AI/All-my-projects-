@@ -4,13 +4,15 @@
   <p><strong>Free, Open-Source Media Downloader &amp; Library (Standalone Android APK + PC Web/FastAPI App)</strong></p>
 </div>
 
-## Download Standalone Android App (v3.2.3 — Under 25 MB, No Server Required!)
+## Download Standalone Android App (v3.2.4 — Under 25 MB, No Server Required!)
 Install **MediaVault** directly on any Android phone (`arm64-v8a` & `armeabi-v7a`, Android 7.0+). Powered by **pure-Dart native extractors**, a **background Foreground Service**, and Android's built-in hardware **`MediaMuxer`**, it detects links in under a second and auto-saves directly to your phone's **Gallery / Music / Files** — completely free, private, and open-source with **no PC or server needed**.
 
-- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.2.3.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.3/MediaVault-v3.2.3.apk) ([32-bit older phones](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.3/MediaVault-v3.2.3-armv7.apk))
-- **Release Notes:** [MediaVault Android v3.2.3](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.2.3)
+- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.2.4.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.4/MediaVault-v3.2.4.apk) ([32-bit older phones](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.4/MediaVault-v3.2.4-armv7.apk))
+- **Release Notes:** [MediaVault Android v3.2.4](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.2.4)
 
-### Android Features (v3.2.3)
+### Android Features (v3.2.4)
+- **Pornhub Support (`pornhub.com`, `pornhub.org`, regional subdomains):** Extracts direct MP4 resolutions (`1080p`, `720p`, `480p`, `240p`) + HLS `.m3u8` fallback, audio-only M4A extraction, and cover images with automatic age-gate cookie handling.
+- **Unlimited File Size Downloads (1 MB to 100 GB+):** Full 64-bit streaming I/O with zero size cap, no 4-hour WakeLock cutoff, `StatFs` free-space pre-checks (with 50 MB safety buffer), 7-day ETA formatting, TB unit display, and fast **256 KB buffered** MediaStore/SAF exports.
 - **Under 25 MB (~14 MB) Split-Per-ABI APKs & Smooth 60/120fps UI:** Legacy compressed native libs, obfuscated AOT builds, crisp resized app icon, coalesced queue progress batching, 2s throttled disk writes, and capped image cache (`60 MB`).
 - **Always-On Auto-Save to Gallery & Music (Zero Manual Save Buttons):** Completed videos save automatically to `Movies/MediaVault`, images to `Pictures/MediaVault`, and audio to `Music/MediaVault` (or your custom SAF folders).
 - **Aspect Ratio, Resolution & Size Display:** Formats display dimensions + clean aspect ratio (`16:9`, `9:16`, `4:5`, `1:1`) + real probed file sizes, with complete Video/Audio/Image coverage across YouTube, YT Music/Mix Playlists (20x batch), Instagram, Pinterest, TikTok, X/Twitter, and Facebook.

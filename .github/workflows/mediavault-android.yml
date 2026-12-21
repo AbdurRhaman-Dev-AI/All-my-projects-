@@ -53,10 +53,10 @@ jobs:
       - name: Prepare APK artifacts & verify both under 25 MB
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.3.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.3-armv7.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.4.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.4-armv7.apk
           ls -lh dist/
-          for f in dist/MediaVault-v3.2.3.apk dist/MediaVault-v3.2.3-armv7.apk; do
+          for f in dist/MediaVault-v3.2.4.apk dist/MediaVault-v3.2.4-armv7.apk; do
             SIZE=$(stat -c%s "$f")
             echo "$f bytes: $SIZE"
             if [ "$SIZE" -ge 26214400 ]; then
@@ -68,33 +68,31 @@ jobs:
       - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v3.2.3-apks
+          name: MediaVault-v3.2.4-apks
           path: MediaVault/mobile/dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mediavault-v3.2.3
-          name: MediaVault Android v3.2.3 (~14 MB + Always-On Auto-Save + Full Feature Audit)
+          tag_name: mediavault-v3.2.4
+          name: MediaVault Android v3.2.4 (~14 MB + Pornhub + Unlimited 1 MB–100 GB+ Downloads)
           body: |
-            ## MediaVault Android v3.2.3 — Ultra-Light (~14 MB) & Complete Audit Polish
+            ## MediaVault Android v3.2.4 — Ultra-Light (~14 MB) + Pornhub + Unlimited File Sizes
             Pick the APK matching your phone (**100% standalone — no PC or server required**):
-            - **`MediaVault-v3.2.3.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones (~14.3 MB).
-            - **`MediaVault-v3.2.3-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones (~13.9 MB).
+            - **`MediaVault-v3.2.4.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones (~14.35 MB).
+            - **`MediaVault-v3.2.4-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones (~13.93 MB).
 
-            ### Full Feature Audit & Improvements in v3.2.3
-            - **Zero Manual Save Buttons Anywhere:** Removed manual **Save / Save All / This** buttons from Queue & Detail screens and made auto-save **Always On** in Settings. Every download auto-saves straight into:
-              - **Videos** → `Movies/MediaVault` (Gallery & Files)
-              - **Images / Carousels** → `Pictures/MediaVault` (Gallery & Files)
-              - **Audio** → `Music/MediaVault` (Music & Files)
-            - **Persisted Saved Paths in Vault Library:** `library.json` now stores `exported_paths` so Detail & Queue screens both show exact green **Saved to Gallery / Music** paths across restarts.
-            - **Aspect Ratio + Resolution + Real Size:** Format cards now display dimensions with clean aspect ratio (`1920×1080 (16:9)`, `1080×1920 (9:16)`, `4:5`, `1:1`) alongside real probed sizes.
-            - **Platform Completeness:**
-              - **Instagram:** Added `Audio Only (M4A)` & `Cover Image` to fallback/authenticated extractors.
-              - **X / Twitter:** Parses `variants` for multi-resolution MP4 choices + audio + cover.
-              - **TikTok:** Includes video `width`/`height` & aspect ratio when provided.
-              - **YouTube / YT Music / Mixes:** Home-screen **Batch** download (20 at once) with immediate queue history persistence on tap.
-              - **Facebook & Pinterest:** Full multi-res video, audio extraction, images, and carousels.
+            ### What's New in v3.2.4
+            - **Dedicated Pornhub Support (`pornhub.com`, `pornhub.org`, regional subdomains):**
+              - Parses embedded `flashvars` `mediaDefinitions` and resolves `/video/get_media` JSON streams directly (fixing the previous HTTP 404).
+              - Extracts direct MP4 resolutions (`1080p`, `720p`, `480p`, `240p`, etc.) with HLS `.m3u8` fallback, automatic age-gate cookie handling, **Audio Only (M4A)** extraction, and **Cover Image** download.
+            - **Unlimited File Size Downloads (1 MB to 100 GB+):**
+              - Zero file size cap with full 64-bit `Long` streaming I/O directly to disk.
+              - Removed the 4-hour hard WakeLock timeout so multi-hour huge downloads keep running smoothly in the background.
+              - Added `StatFs` free-space pre-check (with a 50 MB safety buffer) that fails fast with a clear message if device storage is insufficient.
+              - Extended ETA formatting up to 7 days (`Xd Xh`) and added `TB` unit formatting in both Dart and Kotlin.
+              - Upgraded MediaStore / SAF export copying from 8 KB to a fast **256 KB buffer** for rapid multi-GB saves to Gallery / Music / Files.
+            - **Everything from v3.2.3 Included:** Always-on auto-save (zero manual Save buttons), Home-screen **Batch Download** (20 at once for YT / YT Music / Mix playlists), Instagram, TikTok, Pinterest, X/Twitter, Facebook, Pause/Resume, and persistent history.
           files: |
-            MediaVault/mobile/dist/MediaVault-v3.2.3.apk
-            MediaVault/mobile/dist/MediaVault-v3.2.3-armv7.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.4.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.4-armv7.apk

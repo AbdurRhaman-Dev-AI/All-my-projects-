@@ -341,7 +341,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           Center(
             child: Text(
-              'MediaVault Android · v3.2.3 · Lightweight Native Engine',
+              'MediaVault Android · v3.2.4 · Lightweight Native Engine',
               style: AppTheme.monoStyle(
                 fontSize: 11.5,
                 color: scheme.outline,

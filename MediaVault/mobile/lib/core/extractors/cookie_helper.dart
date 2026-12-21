@@ -205,6 +205,9 @@ String normalizeCreator(String? raw) {
   if (host.contains('vimeo.com')) {
     return (platform: 'vimeo', domain: 'vimeo.com', siteName: 'Vimeo');
   }
+  if (host.contains('pornhub.')) {
+    return (platform: 'pornhub', domain: 'pornhub.com', siteName: 'Pornhub');
+  }
 
   if (host.isNotEmpty) {
     final first = host.split('.').first;

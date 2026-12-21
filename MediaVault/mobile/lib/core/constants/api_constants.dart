@@ -85,6 +85,9 @@ String normalizePlatform(String raw, {String? sourceDomain}) {
   if (p == 'vimeo' || p.contains('vimeo') || d.contains('vimeo')) {
     return 'vimeo';
   }
+  if (p == 'pornhub' || p.contains('pornhub') || d.contains('pornhub')) {
+    return 'pornhub';
+  }
   return p.isNotEmpty ? p : 'other';
 }
 
@@ -144,6 +147,12 @@ PlatformMeta resolvePlatformMeta(String platform, {String? siteName}) {
         label: 'Vimeo',
         color: Color(0xFF00ADEF),
         icon: Icons.videocam_rounded,
+      );
+    case 'pornhub':
+      return const PlatformMeta(
+        label: 'Pornhub',
+        color: Color(0xFFFF9000),
+        icon: Icons.play_circle_fill_rounded,
       );
     default:
       final fallback = (siteName != null && siteName.trim().isNotEmpty)

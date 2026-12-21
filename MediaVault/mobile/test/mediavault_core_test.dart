@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mediavault/core/constants/api_constants.dart';
 import 'package:mediavault/core/extractors/cookie_helper.dart';
 import 'package:mediavault/core/extractors/media_extractor_service.dart';
+import 'package:mediavault/core/utils/formatters.dart';
 import 'package:mediavault/data/models/format_option.dart';
 import 'package:mediavault/data/models/inspect_result.dart';
 import 'package:mediavault/data/models/media_item.dart';
@@ -331,6 +332,54 @@ void main() {
       expect(f916.aspectRatioLabel, '9:16');
       expect(f45.aspectRatioLabel, '4:5');
       expect(f11.aspectRatioLabel, '1:1');
+    });
+  });
+
+  group('Pornhub detection & unlimited 1 MB–100 GB+ sizes', () {
+    test('detectSiteInfo, normalizePlatform, and resolvePlatformMeta handle Pornhub domains', () {
+      for (final url in const [
+        'https://www.pornhub.com/view_video.php?viewkey=ph64abc123',
+        'https://rt.pornhub.com/view_video.php?viewkey=ph64abc123',
+        'https://www.pornhub.org/embed/ph64abc123',
+      ]) {
+        final info = detectSiteInfo(url);
+        expect(info.platform, 'pornhub');
+        expect(info.domain, 'pornhub.com');
+        expect(info.siteName, 'Pornhub');
+      }
+
+      expect(normalizePlatform('pornhub.com'), 'pornhub');
+      expect(normalizePlatform('rt.pornhub.com'), 'pornhub');
+      expect(normalizePlatform('other', sourceDomain: 'pornhub.org'), 'pornhub');
+      expect(resolvePlatformMeta('pornhub').label, 'Pornhub');
+    });
+
+    test('formatBytes supports 1 MB, 50 GB, 100 GB, and 1.5 TB', () {
+      expect(formatBytes(1024 * 1024), '1.0 MB');
+      expect(formatBytes(50 * 1024 * 1024 * 1024), '50.0 GB');
+      expect(formatBytes(107374182400), '100 GB');
+      expect(formatBytes((1.5 * 1024 * 1024 * 1024 * 1024).round()), '1.5 TB');
+    });
+
+    test('QueueJob round-trips 64-bit 100 GB byte counts accurately', () {
+      const hundredGb = 107374182400;
+      final job = QueueJob(
+        jobId: 'big_100g',
+        url: 'https://www.pornhub.com/view_video.php?viewkey=ph100g',
+        platform: 'pornhub',
+        creator: '@creator',
+        caption: 'Huge Archive',
+        formatId: 'best_mp4',
+        status: QueueStatus.downloading,
+        percent: 50.0,
+        downloadedBytes: 53687091200,
+        totalBytes: hundredGb,
+        createdAt: DateTime.utc(2026, 12, 22),
+      );
+      final decoded = QueueJob.fromJson(job.toJson());
+      expect(decoded.totalBytes, hundredGb);
+      expect(decoded.downloadedBytes, 53687091200);
+      expect(decoded.platform, 'pornhub');
     });
   });
 }
