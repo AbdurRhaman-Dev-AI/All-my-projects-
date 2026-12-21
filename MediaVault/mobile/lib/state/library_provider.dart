@@ -47,17 +47,16 @@ class LibraryState {
 class LibraryNotifier extends Notifier<LibraryState> {
   @override
   LibraryState build() {
-    ref.watch(settingsProvider.select((s) => s.serverUrl));
     Future.microtask(refresh);
     return const LibraryState(isLoading: true);
   }
 
   Future<void> refresh() async {
-    final repo = ref.read(repositoryProvider);
+    final repo = ref.read(localVaultRepositoryProvider);
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final results = await Future.wait([
-        repo.getMedia(
+        repo.query(
           query: state.searchQuery,
           platform: state.platformFilter,
           mediaType: state.mediaTypeFilter,
@@ -101,8 +100,8 @@ class LibraryNotifier extends Notifier<LibraryState> {
     required List<String> tags,
     required String notes,
   }) async {
-    final repo = ref.read(repositoryProvider);
-    final updated = await repo.updateMedia(mediaId, tags: tags, notes: notes);
+    final repo = ref.read(localVaultRepositoryProvider);
+    final updated = await repo.updateItem(mediaId, tags: tags, notes: notes);
     state = state.copyWith(
       items: [
         for (final item in state.items) item.id == mediaId ? updated : item,
@@ -112,18 +111,9 @@ class LibraryNotifier extends Notifier<LibraryState> {
   }
 
   Future<void> deleteItem(String mediaId) async {
-    final previous = state.items;
-    state = state.copyWith(
-      items: previous.where((x) => x.id != mediaId).toList(),
-    );
-    try {
-      await ref.read(repositoryProvider).deleteMedia(mediaId);
-      final stats = await ref.read(repositoryProvider).getStats();
-      state = state.copyWith(stats: stats);
-    } catch (e) {
-      state = state.copyWith(items: previous, error: e.toString());
-      rethrow;
-    }
+    final repo = ref.read(localVaultRepositoryProvider);
+    await repo.deleteItem(mediaId);
+    await refresh();
   }
 }
 

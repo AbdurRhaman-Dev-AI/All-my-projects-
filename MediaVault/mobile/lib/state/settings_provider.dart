@@ -3,47 +3,54 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/api_constants.dart';
-import '../core/network/api_client.dart';
-import '../data/models/settings_status.dart';
-import '../data/repositories/media_vault_repository.dart';
+import '../core/platform/android_bridge.dart';
+import '../data/repositories/local_vault_repository.dart';
 
-enum ConnectionStateStatus { unknown, checking, connected, error }
+enum EngineStatus { initializing, ready, updating, error }
 
 class SettingsState {
   const SettingsState({
-    this.serverUrl = ApiConstants.defaultBaseUrl,
     this.themeMode = ThemeMode.dark,
     this.defaultFormat = 'best_mp4',
-    this.connection = ConnectionStateStatus.unknown,
-    this.connectionError,
-    this.backendStatus,
+    this.autoExportToDownloads = true,
+    this.engineStatus = EngineStatus.initializing,
+    this.ytdlpVersion,
+    this.ffmpegReady = false,
+    this.cookiesConfigured = false,
+    this.engineError,
   });
 
-  final String serverUrl;
   final ThemeMode themeMode;
   final String defaultFormat;
-  final ConnectionStateStatus connection;
-  final String? connectionError;
-  final SettingsStatus? backendStatus;
+  final bool autoExportToDownloads;
+  final EngineStatus engineStatus;
+  final String? ytdlpVersion;
+  final bool ffmpegReady;
+  final bool cookiesConfigured;
+  final String? engineError;
 
   SettingsState copyWith({
-    String? serverUrl,
     ThemeMode? themeMode,
     String? defaultFormat,
-    ConnectionStateStatus? connection,
-    String? connectionError,
-    bool clearConnectionError = false,
-    SettingsStatus? backendStatus,
+    bool? autoExportToDownloads,
+    EngineStatus? engineStatus,
+    String? ytdlpVersion,
+    bool? ffmpegReady,
+    bool? cookiesConfigured,
+    String? engineError,
+    bool clearEngineError = false,
   }) {
     return SettingsState(
-      serverUrl: serverUrl ?? this.serverUrl,
       themeMode: themeMode ?? this.themeMode,
       defaultFormat: defaultFormat ?? this.defaultFormat,
-      connection: connection ?? this.connection,
-      connectionError: clearConnectionError
-          ? null
-          : (connectionError ?? this.connectionError),
-      backendStatus: backendStatus ?? this.backendStatus,
+      autoExportToDownloads:
+          autoExportToDownloads ?? this.autoExportToDownloads,
+      engineStatus: engineStatus ?? this.engineStatus,
+      ytdlpVersion: ytdlpVersion ?? this.ytdlpVersion,
+      ffmpegReady: ffmpegReady ?? this.ffmpegReady,
+      cookiesConfigured: cookiesConfigured ?? this.cookiesConfigured,
+      engineError:
+          clearEngineError ? null : (engineError ?? this.engineError),
     );
   }
 }
@@ -52,14 +59,19 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('sharedPreferencesProvider must be overridden.');
 });
 
+final localVaultRepositoryProvider = Provider<LocalVaultRepository>((ref) {
+  return LocalVaultRepository();
+});
+
 class SettingsNotifier extends Notifier<SettingsState> {
+  static const _autoExportKey = 'mv_auto_export_downloads';
+
   @override
   SettingsState build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final url =
-        prefs.getString(PrefKeys.serverUrl) ?? ApiConstants.defaultBaseUrl;
     final rawTheme = prefs.getString(PrefKeys.themeMode) ?? 'dark';
     final format = prefs.getString(PrefKeys.defaultFormat) ?? 'best_mp4';
+    final autoExport = prefs.getBool(_autoExportKey) ?? true;
 
     final themeMode = switch (rawTheme) {
       'light' => ThemeMode.light,
@@ -67,31 +79,63 @@ class SettingsNotifier extends Notifier<SettingsState> {
       _ => ThemeMode.dark,
     };
 
-    Future.microtask(testConnection);
+    Future.microtask(initEngine);
     return SettingsState(
-      serverUrl: url,
       themeMode: themeMode,
       defaultFormat: format,
+      autoExportToDownloads: autoExport,
     );
   }
 
-  Future<void> setServerUrl(String url) async {
-    var normalized = url.trim();
-    if (normalized.isEmpty) normalized = ApiConstants.defaultBaseUrl;
-    if (!normalized.startsWith('http://') &&
-        !normalized.startsWith('https://')) {
-      normalized = 'http://$normalized';
-    }
-    normalized = normalized.replaceAll(RegExp(r'/+$'), '');
-
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setString(PrefKeys.serverUrl, normalized);
+  Future<void> initEngine() async {
     state = state.copyWith(
-      serverUrl: normalized,
-      connection: ConnectionStateStatus.unknown,
-      clearConnectionError: true,
+      engineStatus: EngineStatus.initializing,
+      clearEngineError: true,
     );
-    await testConnection();
+    try {
+      final hasCookies =
+          await ref.read(localVaultRepositoryProvider).hasCookies();
+      final info = await AndroidBridge.instance.initEngine();
+      final ready = info['ready'] == true;
+      state = state.copyWith(
+        engineStatus: ready ? EngineStatus.ready : EngineStatus.error,
+        ytdlpVersion: info['version']?.toString(),
+        ffmpegReady: info['ffmpeg'] == true,
+        cookiesConfigured: hasCookies,
+        clearEngineError: ready,
+        engineError: ready ? null : 'On-device engine unavailable on this device.',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        engineStatus: EngineStatus.error,
+        engineError: e.toString(),
+      );
+    }
+  }
+
+  Future<String> updateEngine() async {
+    state = state.copyWith(
+      engineStatus: EngineStatus.updating,
+      clearEngineError: true,
+    );
+    try {
+      final info = await AndroidBridge.instance.updateEngine();
+      final status = info['status']?.toString() ?? 'UNKNOWN';
+      final ver = info['version']?.toString();
+      state = state.copyWith(
+        engineStatus: EngineStatus.ready,
+        ytdlpVersion: ver,
+        clearEngineError: true,
+      );
+      if (status == 'DONE') return 'Updated yt-dlp to ${ver ?? "latest"}';
+      return 'yt-dlp is already up to date (${ver ?? "latest"})';
+    } catch (e) {
+      state = state.copyWith(
+        engineStatus: EngineStatus.ready,
+        engineError: e.toString(),
+      );
+      rethrow;
+    }
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -111,52 +155,18 @@ class SettingsNotifier extends Notifier<SettingsState> {
     state = state.copyWith(defaultFormat: formatId);
   }
 
-  Future<bool> testConnection() async {
-    state = state.copyWith(
-      connection: ConnectionStateStatus.checking,
-      clearConnectionError: true,
-    );
-    try {
-      final repo = MediaVaultRepository(ApiClient(baseUrl: state.serverUrl));
-      final healthy = await repo.checkHealth();
-      if (!healthy) {
-        state = state.copyWith(
-          connection: ConnectionStateStatus.error,
-          connectionError: 'Server responded unexpectedly.',
-        );
-        return false;
-      }
-      final status = await repo.getSettingsStatus();
-      state = state.copyWith(
-        connection: ConnectionStateStatus.connected,
-        backendStatus: status,
-        clearConnectionError: true,
-      );
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        connection: ConnectionStateStatus.error,
-        connectionError: e.toString(),
-      );
-      return false;
-    }
+  Future<void> setAutoExport(bool enabled) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(_autoExportKey, enabled);
+    state = state.copyWith(autoExportToDownloads: enabled);
   }
 
   Future<void> saveCookies(String content) async {
-    final repo = ref.read(repositoryProvider);
-    await repo.saveCookies(content);
-    await testConnection();
+    final configured =
+        await ref.read(localVaultRepositoryProvider).saveCookies(content);
+    state = state.copyWith(cookiesConfigured: configured);
   }
 }
 
 final settingsProvider =
     NotifierProvider<SettingsNotifier, SettingsState>(SettingsNotifier.new);
-
-final apiClientProvider = Provider<ApiClient>((ref) {
-  final serverUrl = ref.watch(settingsProvider.select((s) => s.serverUrl));
-  return ApiClient(baseUrl: serverUrl);
-});
-
-final repositoryProvider = Provider<MediaVaultRepository>((ref) {
-  return MediaVaultRepository(ref.watch(apiClientProvider));
-});

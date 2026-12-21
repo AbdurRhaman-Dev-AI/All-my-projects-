@@ -1,0 +1,256 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../core/platform/android_bridge.dart';
+import '../../core/utils/formatters.dart';
+import '../models/media_item.dart';
+
+/// On-device JSON + file-system Vault repository (zero server required).
+class LocalVaultRepository {
+  Directory? _rootDir;
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
+
+  Future<Directory> _ensureRoot() async {
+    if (_rootDir != null) return _rootDir!;
+    final docs = await getApplicationDocumentsDirectory();
+    final root = Directory('${docs.path}/mediavault');
+    if (!await root.exists()) await root.create(recursive: true);
+    await Directory('${root.path}/media').create(recursive: true);
+    await Directory('${root.path}/thumbnails').create(recursive: true);
+    _rootDir = root;
+    return root;
+  }
+
+  Future<File> _indexFile() async {
+    final root = await _ensureRoot();
+    return File('${root.path}/library.json');
+  }
+
+  Future<String> createMediaDir(String mediaId) async {
+    final root = await _ensureRoot();
+    final dir = Directory('${root.path}/media/$mediaId');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir.path;
+  }
+
+  Future<String> getCookiesPath() async {
+    final root = await _ensureRoot();
+    return '${root.path}/cookies.txt';
+  }
+
+  Future<bool> hasCookies() async {
+    final path = await getCookiesPath();
+    final f = File(path);
+    return await f.exists() && (await f.length()) > 0;
+  }
+
+  Future<bool> saveCookies(String content) async {
+    final path = await getCookiesPath();
+    final f = File(path);
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) {
+      if (await f.exists()) await f.delete();
+      return false;
+    }
+    await f.writeAsString('$trimmed\n', flush: true);
+    return true;
+  }
+
+  Future<List<MediaItem>> loadAll() async {
+    final file = await _indexFile();
+    if (!await file.exists()) return [];
+    try {
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return [];
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final items = decoded
+          .whereType<Map<String, dynamic>>()
+          .map(MediaItem.fromJson)
+          .toList();
+      items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return items;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _saveAll(List<MediaItem> items) async {
+    final file = await _indexFile();
+    final payload = jsonEncode(items.map((e) => e.toJson()).toList());
+    await file.writeAsString(payload, flush: true);
+  }
+
+  Future<MediaItem?> findByUrl(String url) async {
+    final needle = url.trim();
+    final items = await loadAll();
+    for (final item in items) {
+      if (item.originalUrl.trim() == needle) return item;
+    }
+    return null;
+  }
+
+  Future<List<MediaItem>> query({
+    String? query,
+    String? platform,
+    String? mediaType,
+  }) async {
+    var items = await loadAll();
+    if (platform != null && platform != 'all') {
+      items = items.where((i) => i.platform == platform).toList();
+    }
+    if (mediaType != null && mediaType != 'all') {
+      items = items.where((i) => i.mediaType == mediaType).toList();
+    }
+    if (query != null && query.trim().isNotEmpty) {
+      final needle = query.trim().toLowerCase();
+      items = items.where((i) {
+        return i.caption.toLowerCase().contains(needle) ||
+            i.creator.toLowerCase().contains(needle) ||
+            i.notes.toLowerCase().contains(needle) ||
+            i.siteName.toLowerCase().contains(needle) ||
+            i.sourceDomain.toLowerCase().contains(needle) ||
+            i.tags.any((t) => t.toLowerCase().contains(needle));
+      }).toList();
+    }
+    return items;
+  }
+
+  Future<LibraryStats> getStats() async {
+    final items = await loadAll();
+    int totalSize = 0;
+    final counts = <String, PlatformFilterInfo>{};
+
+    for (final item in items) {
+      totalSize += item.fileSize;
+      final existing = counts[item.platform];
+      if (existing == null) {
+        counts[item.platform] = PlatformFilterInfo(
+          platform: item.platform,
+          sourceDomain: item.sourceDomain,
+          siteName: item.siteName,
+          count: 1,
+        );
+      } else {
+        counts[item.platform] = PlatformFilterInfo(
+          platform: existing.platform,
+          sourceDomain: existing.sourceDomain,
+          siteName: existing.siteName,
+          count: existing.count + 1,
+        );
+      }
+    }
+
+    final ordered = counts.values.toList()
+      ..sort((a, b) => b.count.compareTo(a.count));
+
+    return LibraryStats(
+      totalItems: items.length,
+      totalSizeBytes: totalSize,
+      platforms: ordered,
+    );
+  }
+
+  Future<void> saveItem(MediaItem item) async {
+    final items = await loadAll();
+    items.removeWhere((x) => x.id == item.id);
+    items.insert(0, item);
+    await _saveAll(items);
+  }
+
+  Future<MediaItem> updateItem(
+    String mediaId, {
+    required List<String> tags,
+    required String notes,
+  }) async {
+    final items = await loadAll();
+    final idx = items.indexWhere((x) => x.id == mediaId);
+    if (idx < 0) throw StateError('Item not found.');
+    final updated = items[idx].copyWith(
+      tags: tags.map((t) => t.trim()).where((t) => t.isNotEmpty).toList(),
+      notes: notes.trim(),
+    );
+    items[idx] = updated;
+    await _saveAll(items);
+    return updated;
+  }
+
+  Future<void> deleteItem(String mediaId) async {
+    final items = await loadAll();
+    final targetIdx = items.indexWhere((x) => x.id == mediaId);
+    if (targetIdx < 0) return;
+    final item = items.removeAt(targetIdx);
+    await _saveAll(items);
+
+    final root = await _ensureRoot();
+    final mediaDir = Directory('${root.path}/media/$mediaId');
+    if (await mediaDir.exists()) {
+      await mediaDir.delete(recursive: true);
+    }
+    if (item.thumbnailPath != null && item.thumbnailPath!.isNotEmpty) {
+      final thumbFile = File(item.thumbnailPath!);
+      if (await thumbFile.exists()) {
+        await thumbFile.delete();
+      }
+    }
+  }
+
+  Future<String?> cacheThumbnail(
+    String mediaId, {
+    String? thumbnailUrl,
+    List<String> localFiles = const [],
+    String mediaType = 'video',
+  }) async {
+    final root = await _ensureRoot();
+    if ((mediaType == 'image' || mediaType == 'carousel') &&
+        localFiles.isNotEmpty) {
+      final first = File(localFiles.first);
+      if (await first.exists()) return first.path;
+    }
+
+    if (thumbnailUrl != null && thumbnailUrl.startsWith('http')) {
+      final dest = '${root.path}/thumbnails/$mediaId.jpg';
+      try {
+        await _dio.download(
+          thumbnailUrl,
+          dest,
+          options: Options(headers: const {'Referrer-Policy': 'no-referrer'}),
+        );
+        if (await File(dest).exists()) return dest;
+      } catch (_) {
+        // Ignore thumbnail cache failure; placeholder icon is shown.
+      }
+    }
+    return null;
+  }
+
+  Future<List<String>> exportFilesToDownloads(
+    List<String> filePaths, {
+    String? indexOnlyPath,
+  }) async {
+    final targets = indexOnlyPath != null ? [indexOnlyPath] : filePaths;
+    final saved = <String>[];
+    for (final path in targets) {
+      final file = File(path);
+      if (!await file.exists()) continue;
+      final fileName = file.uri.pathSegments.isNotEmpty
+          ? file.uri.pathSegments.last
+          : 'mediavault_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final mime = mimeTypeFromPath(fileName);
+      final location = await AndroidBridge.instance.saveToDownloads(
+        sourcePath: file.path,
+        fileName: fileName,
+        mimeType: mime,
+      );
+      saved.add(location);
+    }
+    return saved;
+  }
+}

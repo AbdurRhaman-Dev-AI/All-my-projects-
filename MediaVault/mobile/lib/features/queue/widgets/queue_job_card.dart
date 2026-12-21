@@ -12,10 +12,12 @@ class QueueJobCard extends StatelessWidget {
   const QueueJobCard({
     super.key,
     required this.job,
+    this.onCancel,
     this.onSaveToPhone,
   });
 
   final QueueJob job;
+  final VoidCallback? onCancel;
   final VoidCallback? onSaveToPhone;
 
   Color _statusColor() {
@@ -132,21 +134,48 @@ class QueueJobCard extends StatelessWidget {
                 : (job.percent / 100.0).clamp(0.0, 1.0),
             color: statusColor,
           ),
-          if (job.status == QueueStatus.completed &&
-              job.mediaId != null &&
-              onSaveToPhone != null) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: onSaveToPhone,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+          if (job.status.isActive && onCancel != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: onCancel,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onSurfaceVariant,
+                  visualDensity: VisualDensity.compact,
                 ),
-                icon: const Icon(Icons.save_alt_rounded, size: 17),
-                label: const Text('Save to Phone'),
+                icon: const Icon(Icons.close_rounded, size: 16),
+                label: const Text('Cancel'),
               ),
             ),
+          ],
+          if (job.status == QueueStatus.completed && job.mediaId != null) ...[
+            if (job.exportedPaths.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Saved: ${job.exportedPaths.first}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.monoStyle(
+                  fontSize: 10,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (onSaveToPhone != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: onSaveToPhone,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  icon: const Icon(Icons.save_alt_rounded, size: 17),
+                  label: const Text('Save to Downloads'),
+                ),
+              ),
+            ],
           ],
           if (job.error != null && job.error!.isNotEmpty) ...[
             const SizedBox(height: 10),

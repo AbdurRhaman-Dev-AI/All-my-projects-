@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../data/models/queue_job.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../state/library_provider.dart';
 import '../../state/queue_provider.dart';
 import '../../state/settings_provider.dart';
 import 'widgets/batch_download_sheet.dart';
@@ -35,7 +36,7 @@ class QueueScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _saveJobToPhone(
+  Future<void> _exportJob(
     BuildContext context,
     WidgetRef ref,
     QueueJob job,
@@ -43,18 +44,27 @@ class QueueScreen extends ConsumerWidget {
     final mediaId = job.mediaId;
     if (mediaId == null) return;
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Downloading to Downloads/MediaVault...')),
-    );
     try {
-      final safeCreator = job.creator.replaceAll('@', '');
-      final ext = job.formatId.startsWith('audio_') ? 'mp3' : 'mp4';
-      final fileName = '${safeCreator}_${mediaId.substring(0, 8)}.$ext';
-      final saved = await ref.read(repositoryProvider).downloadToPhone(
-            mediaId,
-            suggestedFileName: fileName,
-          );
-      messenger.showSnackBar(SnackBar(content: Text('Saved to $saved')));
+      final items = ref.read(libraryProvider).items;
+      final item = items.where((x) => x.id == mediaId).firstOrNull;
+      if (item == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Item not found in Vault.')),
+        );
+        return;
+      }
+      final saved = await ref
+          .read(localVaultRepositoryProvider)
+          .exportFilesToDownloads(item.primaryFilePaths);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            saved.isNotEmpty
+                ? 'Saved to ${saved.first}'
+                : 'No files found to save.',
+          ),
+        ),
+      );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Save failed: $e')));
     }
@@ -110,39 +120,34 @@ class QueueScreen extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => ref.read(queueProvider.notifier).refresh(),
-              color: AppColors.primary,
-              child: queue.jobs.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        EmptyState(
-                          icon: Icons.queue_rounded,
-                          title: 'No downloads yet',
-                          subtitle:
-                              'Inspect a URL in Vault or tap Batch to queue multiple links at once.',
-                          actionLabel: 'Batch Download',
-                          onAction: () => _openBatch(context, ref),
-                        ),
-                      ],
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                      itemCount: queue.jobs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final job = queue.jobs[index];
-                        return QueueJobCard(
-                          job: job,
-                          onSaveToPhone: job.status == QueueStatus.completed
-                              ? () => _saveJobToPhone(context, ref, job)
-                              : null,
-                        );
-                      },
-                    ),
-            ),
+            child: queue.jobs.isEmpty
+                ? EmptyState(
+                    icon: Icons.queue_rounded,
+                    title: 'No downloads yet',
+                    subtitle:
+                        'Paste a link in Vault or tap Batch to queue multiple links at once.',
+                    actionLabel: 'Batch Download',
+                    onAction: () => _openBatch(context, ref),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                    itemCount: queue.jobs.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final job = queue.jobs[index];
+                      return QueueJobCard(
+                        job: job,
+                        onCancel: job.status.isActive
+                            ? () => ref
+                                .read(queueProvider.notifier)
+                                .cancel(job.jobId)
+                            : null,
+                        onSaveToPhone: job.status == QueueStatus.completed
+                            ? () => _exportJob(context, ref, job)
+                            : null,
+                      );
+                    },
+                  ),
           ),
         ],
       ),

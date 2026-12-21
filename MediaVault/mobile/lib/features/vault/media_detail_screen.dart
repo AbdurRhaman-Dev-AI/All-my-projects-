@@ -1,4 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,7 +11,6 @@ import '../../core/utils/formatters.dart';
 import '../../data/models/media_item.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/platform_chip.dart';
-import '../../shared/widgets/progress_strip.dart';
 import '../../shared/widgets/status_pill.dart';
 import '../../state/library_provider.dart';
 import '../../state/settings_provider.dart';
@@ -30,8 +30,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
   bool _videoReady = false;
   int _carouselIndex = 0;
 
-  double? _downloadProgress;
-  bool _savingToPhone = false;
+  bool _exporting = false;
   bool _savingMeta = false;
 
   late List<String> _tags;
@@ -52,10 +51,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     final files = _item.primaryFilePaths;
     if (files.isEmpty) return;
 
-    final streamUrl = ref.read(repositoryProvider).storageUrl(files.first);
-    if (streamUrl == null) return;
+    final file = File(files.first);
+    if (!await file.exists()) return;
 
-    final controller = VideoPlayerController.networkUrl(Uri.parse(streamUrl));
+    final controller = VideoPlayerController.file(file);
     _videoController = controller;
     try {
       await controller.initialize();
@@ -64,7 +63,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
       });
       if (mounted) setState(() => _videoReady = true);
     } catch (_) {
-      // Fallback UI handles playback errors gracefully.
+      // Fallback UI handles unsupported codecs gracefully.
     }
   }
 
@@ -76,49 +75,43 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _saveToPhone({int? index}) async {
-    if (_savingToPhone) return;
-    setState(() {
-      _savingToPhone = true;
-      _downloadProgress = 0.0;
-    });
+  Future<void> _saveToDownloads({int? index}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
     try {
       final files = _item.primaryFilePaths;
-      final fileIndex = index ?? (files.length == 1 ? 0 : null);
-      String fileName;
-      if (fileIndex != null && fileIndex < files.length) {
-        fileName = files[fileIndex].split('/').last;
-      } else {
-        final safeCreator = _item.creator.replaceAll('@', '');
-        fileName = '${safeCreator}_${_item.id.substring(0, 8)}.zip';
-      }
-
-      final savedPath = await ref.read(repositoryProvider).downloadToPhone(
-            _item.id,
-            index: fileIndex,
-            suggestedFileName: fileName,
-            onProgress: (p) {
-              if (mounted) setState(() => _downloadProgress = p);
-            },
-          );
+      final single = (index != null && index < files.length) ? files[index] : null;
+      final saved = await ref
+          .read(localVaultRepositoryProvider)
+          .exportFilesToDownloads(files, indexOnlyPath: single);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved to $savedPath')),
+          SnackBar(
+            content: Text(
+              saved.isNotEmpty
+                  ? 'Saved to ${saved.first}'
+                  : 'No files found to save.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Download failed: $e')),
+          SnackBar(content: Text('Save failed: $e')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _savingToPhone = false;
-          _downloadProgress = null;
-        });
-      }
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _shareMedia() async {
+    final files = _item.primaryFilePaths;
+    if (files.isNotEmpty && await File(files.first).exists()) {
+      await Share.shareXFiles([XFile(files.first)], text: _item.caption);
+    } else {
+      await Share.share(_item.originalUrl);
     }
   }
 
@@ -153,7 +146,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Delete item?'),
         content: const Text(
-          'This removes the file from your MediaVault server library.',
+          'This removes the file from your on-device Vault library.',
         ),
         actions: [
           TextButton(
@@ -186,7 +179,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final repo = ref.watch(repositoryProvider);
     final files = _item.primaryFilePaths;
 
     return Scaffold(
@@ -199,8 +191,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => Share.share(_item.originalUrl),
-            tooltip: 'Share link',
+            onPressed: _shareMedia,
+            tooltip: 'Share',
             icon: const Icon(Icons.share_rounded, size: 20),
           ),
           IconButton(
@@ -213,30 +205,15 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          // Media Preview Area
+          // Offline Local Media Preview
           ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: Container(
               color: Colors.black,
               constraints: const BoxConstraints(minHeight: 220, maxHeight: 380),
-              child: _buildPreview(repo.storageUrl, files),
+              child: _buildPreview(files),
             ),
           ),
-
-          if (_savingToPhone) ...[
-            const SizedBox(height: 12),
-            ProgressStrip(value: _downloadProgress),
-            const SizedBox(height: 4),
-            Text(
-              _downloadProgress != null
-                  ? 'Saving to Downloads/MediaVault (${(_downloadProgress! * 100).round()}%)...'
-                  : 'Preparing download...',
-              style: AppTheme.monoStyle(
-                fontSize: 10.5,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
 
           const SizedBox(height: 16),
 
@@ -245,19 +222,28 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _savingToPhone ? null : () => _saveToPhone(),
-                  icon: const Icon(Icons.save_alt_rounded, size: 18),
+                  onPressed: _exporting ? null : () => _saveToDownloads(),
+                  icon: _exporting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_alt_rounded, size: 18),
                   label: Text(
-                    files.length > 1 ? 'Save All (ZIP)' : 'Save to Phone',
+                    files.length > 1 ? 'Save All to Downloads' : 'Save to Downloads',
                   ),
                 ),
               ),
               if (files.length > 1) ...[
                 const SizedBox(width: 8),
                 OutlinedButton(
-                  onPressed: _savingToPhone
+                  onPressed: _exporting
                       ? null
-                      : () => _saveToPhone(index: _carouselIndex),
+                      : () => _saveToDownloads(index: _carouselIndex),
                   child: const Text('This'),
                 ),
               ],
@@ -401,10 +387,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     }
   }
 
-  Widget _buildPreview(
-    String? Function(String?) resolveUrl,
-    List<String> files,
-  ) {
+  Widget _buildPreview(List<String> files) {
     if (_item.mediaType == 'video' &&
         _videoReady &&
         _videoController != null) {
@@ -490,13 +473,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
               itemCount: files.length,
               onPageChanged: (i) => setState(() => _carouselIndex = i),
               itemBuilder: (context, i) {
-                final url = resolveUrl(files[i]);
-                if (url == null) return const SizedBox.shrink();
+                final f = File(files[i]);
+                if (!f.existsSync()) return const SizedBox.shrink();
                 return InteractiveViewer(
-                  child: CachedNetworkImage(
-                    imageUrl: url,
-                    fit: BoxFit.contain,
-                  ),
+                  child: Image.file(f, fit: BoxFit.contain),
                 );
               },
             ),
@@ -526,13 +506,9 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
       );
     }
 
-    final thumb = resolveUrl(_item.thumbnailPath);
-    if (thumb != null) {
-      return CachedNetworkImage(
-        imageUrl: thumb,
-        fit: BoxFit.contain,
-        height: 280,
-      );
+    final thumb = _item.thumbnailPath;
+    if (thumb != null && thumb.isNotEmpty && File(thumb).existsSync()) {
+      return Image.file(File(thumb), fit: BoxFit.contain, height: 280);
     }
 
     return const SizedBox(

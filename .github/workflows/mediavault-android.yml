@@ -37,33 +37,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android arm64 Release APK
+      - name: Build Standalone arm64 Release APK
         run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
 
       - name: Prepare APK artifact
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/MediaVault-v1.0.0.apk
-          ls -lh dist/MediaVault-v1.0.0.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/MediaVault-v2.0.0.apk
+          ls -lh dist/MediaVault-v2.0.0.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v1.0.0-apk
-          path: MediaVault/mobile/dist/MediaVault-v1.0.0.apk
+          name: MediaVault-v2.0.0-apk
+          path: MediaVault/mobile/dist/MediaVault-v2.0.0.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mediavault-v1.0.0
-          name: MediaVault Android v1.0.0
+          tag_name: mediavault-v2.0.0
+          name: MediaVault Android v2.0.0 (Standalone)
           body: |
-            ## MediaVault Android (Flutter Material 3)
-            Download **MediaVault-v1.0.0.apk** below and install it on your Android device (arm64).
+            ## MediaVault Android v2.0.0 — 100% Standalone & Open-Source
+            Download **MediaVault-v2.0.0.apk** below and install it on any Android device (`arm64-v8a`).
 
-            ### Setup
-            Open **MediaVault → Settings** and point the Server URL to your running MediaVault backend:
-            - **USB (`adb reverse tcp:8000 tcp:8000`):** `http://127.0.0.1:8000`
-            - **Wi-Fi (same network):** `http://<YOUR-PC-IP>:8000`
-            - **Android Emulator:** `http://10.0.2.2:8000`
-          files: MediaVault/mobile/dist/MediaVault-v1.0.0.apk
+            - **No PC or cloud server required!** Works 24/7 directly on your phone's Wi-Fi / 4G / 5G internet.
+            - Embeds `yt-dlp` + `FFmpeg` natively via [`youtubedl-android`](https://github.com/JunkFood02/youtubedl-android).
+            - Includes one-tap **Update yt-dlp Engine** in **Settings**.
+            - Auto-saves media to `Downloads/MediaVault/` + offline in-app Vault player.
+          files: MediaVault/mobile/dist/MediaVault-v2.0.0.apk

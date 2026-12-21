@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -11,12 +13,10 @@ class MediaGridCard extends StatelessWidget {
   const MediaGridCard({
     super.key,
     required this.item,
-    required this.thumbnailUrl,
     required this.onTap,
   });
 
   final MediaItem item;
-  final String? thumbnailUrl;
   final VoidCallback onTap;
 
   IconData get _typeIcon {
@@ -49,24 +49,7 @@ class MediaGridCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (thumbnailUrl != null)
-                  CachedNetworkImage(
-                    imageUrl: thumbnailUrl!,
-                    fit: BoxFit.cover,
-                    fadeInDuration: const Duration(milliseconds: 180),
-                    placeholder: (_, __) => Container(
-                      color: scheme.surfaceContainerHigh,
-                    ),
-                    errorWidget: (_, __, ___) => _PlaceholderArt(
-                      icon: _typeIcon,
-                      color: scheme.surfaceContainerHigh,
-                    ),
-                  )
-                else
-                  _PlaceholderArt(
-                    icon: _typeIcon,
-                    color: scheme.surfaceContainerHigh,
-                  ),
+                _buildThumb(scheme.surfaceContainerHigh),
                 Positioned(
                   top: 8,
                   left: 8,
@@ -160,6 +143,32 @@ class MediaGridCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildThumb(Color fallbackColor) {
+    final path = item.thumbnailPath;
+    if (path != null && path.isNotEmpty) {
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        return CachedNetworkImage(
+          imageUrl: path,
+          fit: BoxFit.cover,
+          fadeInDuration: const Duration(milliseconds: 180),
+          placeholder: (_, __) => Container(color: fallbackColor),
+          errorWidget: (_, __, ___) =>
+              _PlaceholderArt(icon: _typeIcon, color: fallbackColor),
+        );
+      }
+      final file = File(path);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              _PlaceholderArt(icon: _typeIcon, color: fallbackColor),
+        );
+      }
+    }
+    return _PlaceholderArt(icon: _typeIcon, color: fallbackColor);
+  }
 }
 
 class _PlaceholderArt extends StatelessWidget {
@@ -176,7 +185,10 @@ class _PlaceholderArt extends StatelessWidget {
       child: Icon(
         icon,
         size: 30,
-        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
+        color: Theme.of(context)
+            .colorScheme
+            .onSurfaceVariant
+            .withValues(alpha: 0.45),
       ),
     );
   }

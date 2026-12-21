@@ -102,4 +102,39 @@ class QueueJob {
           DateTime.now(),
     );
   }
+
+  QueueJob copyWith({
+    String? creator,
+    String? caption,
+    String? thumbnailUrl,
+    QueueStatus? status,
+    double? percent,
+    String? speed,
+    String? eta,
+    bool clearEta = false,
+    String? error,
+    bool clearError = false,
+    String? mediaId,
+    List<String>? exportedPaths,
+  }) {
+    return QueueJob(
+      jobId: jobId,
+      url: url,
+      platform: platform,
+      sourceDomain: sourceDomain,
+      siteName: siteName,
+      creator: creator ?? this.creator,
+      caption: caption ?? this.caption,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      formatId: formatId,
+      status: status ?? this.status,
+      percent: percent ?? this.percent,
+      speed: speed ?? this.speed,
+      eta: clearEta ? null : (eta ?? this.eta),
+      error: clearError ? null : (error ?? this.error),
+      mediaId: mediaId ?? this.mediaId,
+      exportedPaths: exportedPaths ?? this.exportedPaths,
+      createdAt: createdAt,
+    );
+  }
 }

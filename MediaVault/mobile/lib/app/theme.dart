@@ -156,6 +156,7 @@ abstract final class AppTheme {
           color: AppColors.primary,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
         showCheckmark: false,
       ),
       navigationBarTheme: NavigationBarThemeData(

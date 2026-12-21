@@ -1,20 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../app/theme.dart';
-
 class UrlIngestBar extends StatefulWidget {
   const UrlIngestBar({
     super.key,
     required this.isInspecting,
-    required this.forceMode,
-    required this.onToggleForce,
     required this.onInspect,
   });
 
   final bool isInspecting;
-  final bool forceMode;
-  final VoidCallback onToggleForce;
   final ValueChanged<String> onInspect;
 
   @override
@@ -55,29 +49,16 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: widget.forceMode
-              ? AppColors.secondary.withValues(alpha: 0.65)
-              : scheme.outlineVariant,
-        ),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
-          IconButton(
-            onPressed: widget.onToggleForce,
-            tooltip: widget.forceMode ? 'Force Mode ON' : 'Enable Force Mode',
-            style: IconButton.styleFrom(
-              backgroundColor: widget.forceMode
-                  ? AppColors.secondary.withValues(alpha: 0.2)
-                  : Colors.transparent,
-              minimumSize: const Size(36, 36),
-            ),
-            icon: Icon(
-              Icons.bolt_rounded,
+          Padding(
+            padding: const EdgeInsets.only(left: 10, right: 6),
+            child: Icon(
+              Icons.link_rounded,
               size: 20,
-              color: widget.forceMode
-                  ? AppColors.secondary
-                  : scheme.onSurfaceVariant,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           Expanded(
@@ -87,16 +68,14 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
               textInputAction: TextInputAction.go,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                hintText: widget.forceMode
-                    ? 'Paste webpage URL (Force scan)...'
-                    : 'Paste any video or photo URL...',
+              decoration: const InputDecoration(
+                hintText: 'Paste any video or audio URL...',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                    EdgeInsets.symmetric(horizontal: 4, vertical: 10),
                 isDense: true,
               ),
               style: Theme.of(context).textTheme.bodyMedium,

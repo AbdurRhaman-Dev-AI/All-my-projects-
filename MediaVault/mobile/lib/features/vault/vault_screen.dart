@@ -42,8 +42,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
   }
 
   void _onSearchChanged(String value) {
+    setState(() {});
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       ref.read(libraryProvider.notifier).setSearchQuery(value);
     });
   }
@@ -53,7 +54,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     if (!mounted || res == null) return;
 
     final defaultFormat = ref.read(settingsProvider).defaultFormat;
-    final forceMode = ref.read(inspectorProvider).forceMode;
 
     final queued = await showModalBottomSheet<bool>(
       context: context,
@@ -73,7 +73,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 tags: tags,
                 notes: notes,
                 downloadSubtitles: downloadSubtitles,
-                forceMode: forceMode,
               );
         },
       ),
@@ -82,9 +81,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     if (queued == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Added to download queue'),
+          content: const Text('Downloading on your device...'),
           action: SnackBarAction(
-            label: 'View Queue',
+            label: 'Queue',
             textColor: AppColors.primary,
             onPressed: widget.onGoToQueue,
           ),
@@ -100,10 +99,16 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final library = ref.watch(libraryProvider);
     final inspector = ref.watch(inspectorProvider);
     final settings = ref.watch(settingsProvider);
-    final repo = ref.watch(repositoryProvider);
 
     final width = MediaQuery.sizeOf(context).width;
     final crossAxisCount = width >= 720 ? 3 : 2;
+
+    final (dotColor, statusText) = switch (settings.engineStatus) {
+      EngineStatus.ready => (AppColors.success, 'Ready'),
+      EngineStatus.updating => (AppColors.primary, 'Updating'),
+      EngineStatus.initializing => (AppColors.warning, 'Starting'),
+      EngineStatus.error => (AppColors.danger, 'Error'),
+    };
 
     return SafeArea(
       bottom: false,
@@ -166,24 +171,14 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                               height: 8,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: switch (settings.connection) {
-                                  ConnectionStateStatus.connected =>
-                                    AppColors.success,
-                                  ConnectionStateStatus.error =>
-                                    AppColors.danger,
-                                  _ => AppColors.warning,
-                                },
+                                color: dotColor,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              switch (settings.connection) {
-                                ConnectionStateStatus.connected => 'Online',
-                                ConnectionStateStatus.error => 'Offline',
-                                _ => 'Syncing',
-                              },
+                              statusText,
                               style: AppTheme.monoStyle(
-                                fontSize: 10,
+                                fontSize: 10.5,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
@@ -202,9 +197,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: UrlIngestBar(
                   isInspecting: inspector.isInspecting,
-                  forceMode: inspector.forceMode,
-                  onToggleForce: () =>
-                      ref.read(inspectorProvider.notifier).toggleForceMode(),
                   onInspect: _handleInspect,
                 ),
               ),
@@ -253,7 +245,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 ),
               ),
 
-            // Search + Filter Chips
+            // Search
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -281,9 +273,10 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               ),
             ),
 
+            // Filter Chips (horizontal scroll, generous spacing so labels never clip)
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 44,
+                height: 46,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -365,17 +358,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   child: CircularProgressIndicator(strokeWidth: 2.5),
                 ),
               )
-            else if (library.error != null && library.items.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Could not reach MediaVault',
-                  subtitle: library.error!,
-                  actionLabel: 'Server Settings',
-                  onAction: widget.onGoToSettings,
-                ),
-              )
             else if (library.items.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -383,7 +365,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   icon: Icons.cloud_download_outlined,
                   title: 'Your Vault is empty',
                   subtitle:
-                      'Paste any video or photo link above, or share directly from YouTube, Instagram, TikTok, or X.',
+                      'Paste any YouTube, Instagram, TikTok, Facebook, or X link above — or share directly from those apps. Everything runs directly on your phone.',
                 ),
               )
             else
@@ -401,7 +383,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       final item = library.items[index];
                       return MediaGridCard(
                         item: item,
-                        thumbnailUrl: repo.storageUrl(item.thumbnailPath),
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(

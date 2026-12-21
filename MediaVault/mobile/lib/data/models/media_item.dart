@@ -69,6 +69,50 @@ class MediaItem {
           DateTime.now(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'platform': platform,
+        'source_domain': sourceDomain,
+        'site_name': siteName,
+        'original_url': originalUrl,
+        'creator': creator,
+        'caption': caption,
+        'media_type': mediaType,
+        'file_paths': filePaths,
+        'thumbnail_path': thumbnailPath,
+        'file_size': fileSize,
+        'resolution': resolution,
+        'duration': duration,
+        'tags': tags,
+        'notes': notes,
+        'created_at': createdAt.toUtc().toIso8601String(),
+      };
+
+  MediaItem copyWith({
+    List<String>? tags,
+    String? notes,
+    String? thumbnailPath,
+  }) {
+    return MediaItem(
+      id: id,
+      platform: platform,
+      sourceDomain: sourceDomain,
+      siteName: siteName,
+      originalUrl: originalUrl,
+      creator: creator,
+      caption: caption,
+      mediaType: mediaType,
+      filePaths: filePaths,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+      fileSize: fileSize,
+      resolution: resolution,
+      duration: duration,
+      tags: tags ?? this.tags,
+      notes: notes ?? this.notes,
+      createdAt: createdAt,
+    );
+  }
 }
 
 class PlatformFilterInfo {

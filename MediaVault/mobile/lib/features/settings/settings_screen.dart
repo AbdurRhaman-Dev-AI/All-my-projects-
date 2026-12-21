@@ -6,49 +6,20 @@ import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/status_pill.dart';
 import '../../state/settings_provider.dart';
 
-class SettingsScreen extends ConsumerStatefulWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  late final TextEditingController _urlController;
-
-  @override
-  void initState() {
-    super.initState();
-    _urlController = TextEditingController(
-      text: ref.read(settingsProvider).serverUrl,
-    );
+  Future<void> _updateEngine(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final msg = await ref.read(settingsProvider.notifier).updateEngine();
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    }
   }
 
-  @override
-  void dispose() {
-    _urlController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveAndTest() async {
-    FocusScope.of(context).unfocus();
-    await ref
-        .read(settingsProvider.notifier)
-        .setServerUrl(_urlController.text.trim());
-    if (!mounted) return;
-    final status = ref.read(settingsProvider).connection;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          status == ConnectionStateStatus.connected
-              ? 'Connected to MediaVault server'
-              : 'Could not connect — check URL and Wi-Fi',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openCookiesEditor() async {
+  Future<void> _openCookiesEditor(BuildContext context, WidgetRef ref) async {
     final controller = TextEditingController();
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -62,14 +33,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Update cookies.txt',
+                'Platform Cookies (cookies.txt)',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Paste Netscape cookies.txt for private or age-restricted Instagram / X posts. Leave empty to clear.',
+                'Stored locally on your phone only. Paste Netscape cookies.txt for private or age-restricted Instagram / X posts. Leave empty to clear.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -113,25 +84,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       },
     );
     controller.dispose();
-    if (saved == true && mounted) {
+    if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Server cookies updated')),
+        const SnackBar(content: Text('On-device cookies updated')),
       );
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final (connLabel, connColor) = switch (settings.connection) {
-      ConnectionStateStatus.connected => ('Connected', AppColors.success),
-      ConnectionStateStatus.checking => ('Checking', AppColors.warning),
-      ConnectionStateStatus.error => ('Offline', AppColors.danger),
-      ConnectionStateStatus.unknown => ('Unknown', scheme.outline),
+    final (engineLabel, engineColor) = switch (settings.engineStatus) {
+      EngineStatus.ready => ('Ready', AppColors.success),
+      EngineStatus.initializing => ('Starting', AppColors.warning),
+      EngineStatus.updating => ('Updating', AppColors.primary),
+      EngineStatus.error => ('Error', AppColors.danger),
     };
+
+    final isBusy = settings.engineStatus == EngineStatus.initializing ||
+        settings.engineStatus == EngineStatus.updating;
 
     return SafeArea(
       bottom: false,
@@ -147,7 +121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Server Connection Card
+          // On-Device Engine Card
           GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,78 +130,80 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'MEDIAVAULT SERVER',
+                      'ON-DEVICE ENGINE',
                       style: theme.textTheme.labelSmall?.copyWith(
                         letterSpacing: 0.7,
                         fontWeight: FontWeight.w600,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    StatusPill(label: connLabel, color: connColor),
+                    StatusPill(label: engineLabel, color: engineColor),
                   ],
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _urlController,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _saveAndTest(),
-                  decoration: const InputDecoration(
-                    hintText: 'http://192.168.x.x:8000',
-                    prefixIcon: Icon(Icons.dns_rounded, size: 19),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final preset in const [
-                      ('USB', 'http://127.0.0.1:8000'),
-                      ('Wi-Fi', 'http://192.168.10.193:8000'),
-                      ('Emulator', 'http://10.0.2.2:8000'),
-                    ])
-                      ActionChip(
-                        label: Text(
-                          '${preset.$1} · ${preset.$2.replaceFirst('http://', '')}',
-                          style: AppTheme.monoStyle(fontSize: 10),
-                        ),
-                        onPressed: () {
-                          _urlController.text = preset.$2;
-                          _saveAndTest();
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Text(
-                  'USB uses adb reverse tcp:8000 tcp:8000. On Wi-Fi, use your PC IP.',
+                  'Runs 100% locally on your phone using your own internet connection. No PC or cloud server required.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 11.5,
                     height: 1.4,
                   ),
                 ),
-                if (settings.connectionError != null) ...[
-                  const SizedBox(height: 8),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'yt-dlp: ${settings.ytdlpVersion ?? "bundled"}',
+                        style: AppTheme.monoStyle(
+                          fontSize: 11,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    StatusPill(
+                      label: settings.ffmpegReady ? 'FFmpeg Ready' : 'FFmpeg',
+                      color: settings.ffmpegReady
+                          ? AppColors.success
+                          : scheme.outline,
+                    ),
+                  ],
+                ),
+                if (settings.engineError != null) ...[
+                  const SizedBox(height: 10),
                   Text(
-                    settings.connectionError!,
+                    settings.engineError!,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.error,
                       fontSize: 11.5,
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed:
-                        settings.connection == ConnectionStateStatus.checking
-                            ? null
-                            : _saveAndTest,
-                    icon: const Icon(Icons.sync_rounded, size: 18),
-                    label: const Text('Save & Test Connection'),
+                    onPressed: isBusy
+                        ? null
+                        : () => settings.engineStatus == EngineStatus.error
+                            ? ref.read(settingsProvider.notifier).initEngine()
+                            : _updateEngine(context, ref),
+                    icon: isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.system_update_rounded, size: 18),
+                    label: Text(
+                      settings.engineStatus == EngineStatus.error
+                          ? 'Retry Engine Setup'
+                          : (settings.engineStatus == EngineStatus.updating
+                              ? 'Updating yt-dlp...'
+                              : 'Update yt-dlp Engine'),
+                    ),
                   ),
                 ),
               ],
@@ -236,7 +212,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // Appearance Card
+          // Appearance Card (text-only segments so "System" never wraps)
           GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,21 +229,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(
                         value: ThemeMode.system,
-                        label: Text('System'),
-                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
+                        label: Text('System', maxLines: 1, softWrap: false),
                       ),
                       ButtonSegment(
                         value: ThemeMode.dark,
-                        label: Text('Dark'),
-                        icon: Icon(Icons.dark_mode_rounded, size: 16),
+                        label: Text('Dark', maxLines: 1, softWrap: false),
                       ),
                       ButtonSegment(
                         value: ThemeMode.light,
-                        label: Text('Light'),
-                        icon: Icon(Icons.light_mode_rounded, size: 16),
+                        label: Text('Light', maxLines: 1, softWrap: false),
                       ),
                     ],
                     selected: {settings.themeMode},
@@ -282,20 +256,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // Default Format Card
+          // Downloads & Default Quality Card
           GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'DEFAULT QUALITY',
+                  'DOWNLOADS & QUALITY',
                   style: theme.textTheme.labelSmall?.copyWith(
                     letterSpacing: 0.7,
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SwitchListTile(
+                  value: settings.autoExportToDownloads,
+                  onChanged: (v) =>
+                      ref.read(settingsProvider.notifier).setAutoExport(v),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-save to Downloads/MediaVault'),
+                  subtitle: const Text('Appears in Gallery & Files'),
+                ),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -321,46 +303,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           const SizedBox(height: 14),
 
-          // Backend Status & Cookies
+          // Cookies Card
           GlassCard(
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.movie_filter_rounded, size: 20),
-                  title: const Text('FFmpeg Engine'),
-                  trailing: StatusPill(
-                    label: settings.backendStatus?.ffmpegConfigured == true
-                        ? 'Ready'
-                        : 'Unknown',
-                    color: settings.backendStatus?.ffmpegConfigured == true
-                        ? AppColors.success
-                        : scheme.outline,
-                  ),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.cookie_outlined, size: 20),
-                  title: const Text('Platform Cookies'),
-                  subtitle: const Text('For private Instagram / X posts'),
-                  trailing: StatusPill(
-                    label: settings.backendStatus?.cookiesConfigured == true
-                        ? 'Loaded'
-                        : 'Not set',
-                    color: settings.backendStatus?.cookiesConfigured == true
-                        ? AppColors.success
-                        : AppColors.warning,
-                  ),
-                  onTap: _openCookiesEditor,
-                ),
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.cookie_outlined, size: 20),
+              title: const Text('Platform Cookies'),
+              subtitle: const Text('Private / age-restricted posts'),
+              trailing: StatusPill(
+                label: settings.cookiesConfigured ? 'Loaded' : 'Not set',
+                color: settings.cookiesConfigured
+                    ? AppColors.success
+                    : AppColors.warning,
+              ),
+              onTap: () => _openCookiesEditor(context, ref),
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Center(
             child: Text(
-              'MediaVault Android · v1.0.0',
+              'MediaVault Android · v2.0.0 · Standalone Open-Source',
               style: AppTheme.monoStyle(
                 fontSize: 10,
                 color: scheme.outline,
