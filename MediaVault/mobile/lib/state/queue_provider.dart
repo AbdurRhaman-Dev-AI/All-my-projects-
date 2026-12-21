@@ -44,17 +44,59 @@ class QueueState {
 
 class QueueNotifier extends Notifier<QueueState> {
   StreamSubscription<Map<String, dynamic>>? _eventsSub;
+  final Map<String, QueueJob> _pendingProgress = {};
+  Timer? _flushTimer;
   int _counter = 0;
   bool _initialized = false;
 
   @override
   QueueState build() {
     ref.onDispose(() {
+      _flushTimer?.cancel();
+      _flushTimer = null;
+      _pendingProgress.clear();
       _eventsSub?.cancel();
       _eventsSub = null;
     });
     Future.microtask(_bootstrap);
     return const QueueState();
+  }
+
+  void _flushPendingProgress() {
+    _flushTimer = null;
+    if (_pendingProgress.isEmpty) return;
+    final updates = Map<String, QueueJob>.from(_pendingProgress);
+    _pendingProgress.clear();
+
+    final list = [...state.jobs];
+    final existingIdx = <String, int>{};
+    for (var i = 0; i < list.length; i++) {
+      existingIdx[list[i].jobId] = i;
+    }
+    final prepends = <QueueJob>[];
+    updates.forEach((id, job) {
+      final idx = existingIdx[id];
+      if (idx != null) {
+        list[idx] = job;
+      } else {
+        prepends.add(job);
+      }
+    });
+    state = state.copyWith(jobs: prepends.isEmpty ? list : [...prepends, ...list]);
+  }
+
+  void _scheduleProgressUpdate(QueueJob updated) {
+    final existing = state.jobs.where((j) => j.jobId == updated.jobId).firstOrNull;
+    // Flush immediately on status transitions or newly added jobs
+    if (existing == null ||
+        existing.status != updated.status ||
+        updated.status != QueueStatus.downloading) {
+      _pendingProgress.remove(updated.jobId);
+      _upsertInState(updated);
+      return;
+    }
+    _pendingProgress[updated.jobId] = updated;
+    _flushTimer ??= Timer(const Duration(milliseconds: 200), _flushPendingProgress);
   }
 
   Future<void> _bootstrap() async {
@@ -90,16 +132,18 @@ class QueueNotifier extends Notifier<QueueState> {
           final updated = QueueJob.fromJson(
             Map<String, dynamic>.from(rawJob),
           );
-          _upsertInState(updated);
+          _scheduleProgressUpdate(updated);
         }
       case 'jobRemoved':
         final id = event['job_id']?.toString();
         if (id != null) {
+          _pendingProgress.remove(id);
           state = state.copyWith(
             jobs: state.jobs.where((j) => j.jobId != id).toList(),
           );
         }
       case 'historyCleared':
+        _pendingProgress.clear();
         state = state.copyWith(
           jobs: state.jobs.where((j) => j.status.isInFlight).toList(),
         );

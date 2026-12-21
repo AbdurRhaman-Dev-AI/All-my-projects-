@@ -167,6 +167,8 @@ class QueueScreen extends ConsumerWidget {
                     onAction: () => _openBatch(context, ref),
                   )
                 : ListView.separated(
+                    cacheExtent: 400,
+                    addAutomaticKeepAlives: false,
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                     itemCount: queue.jobs.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),

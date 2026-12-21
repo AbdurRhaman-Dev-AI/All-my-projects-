@@ -1,7 +1,7 @@
 name: mediavault
 description: Clean, minimalistic Android client for MediaVault powered by Flutter and Material 3.
 publish_to: 'none'
-version: 3.2.0+9
+version: 3.2.1+10
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

@@ -65,6 +65,7 @@ class DownloadForegroundService : Service() {
         private val executor = Executors.newFixedThreadPool(MAX_CONCURRENT)
         private val activeTasks = ConcurrentHashMap<String, ActiveTask>()
         private val lastEmitMs = ConcurrentHashMap<String, Long>()
+        private val lastDiskSaveMs = ConcurrentHashMap<String, Long>()
         private val lastNotifMs = ConcurrentHashMap<String, Long>()
 
         @Volatile
@@ -263,6 +264,7 @@ class DownloadForegroundService : Service() {
                 } finally {
                     activeTasks.remove(jobId)
                     lastEmitMs.remove(jobId)
+                    lastDiskSaveMs.remove(jobId)
                     lastNotifMs.remove(jobId)
                     if (activeTasks.isEmpty()) {
                         releaseLocks()
@@ -1307,7 +1309,7 @@ class DownloadForegroundService : Service() {
             val jobId = job.optString("job_id")
             val now = System.currentTimeMillis()
             val prev = lastEmitMs[jobId] ?: 0L
-            if (!force && percent < 99.0 && now - prev < 180L) return
+            if (!force && percent < 99.0 && now - prev < 250L) return
             lastEmitMs[jobId] = now
 
             val elapsedSec = max(0.25, (now - startedAtMs) / 1000.0)
@@ -1334,7 +1336,11 @@ class DownloadForegroundService : Service() {
                 if (speedStr != null) job.put("speed", speedStr) else job.put("speed", JSONObject.NULL)
                 if (etaStr != null) job.put("eta", etaStr) else job.put("eta", JSONObject.NULL)
             }
-            DownloadRepository.upsertQueueJob(root, job)
+            val prevDisk = lastDiskSaveMs[jobId] ?: 0L
+            if (force || now - prevDisk >= 2000L) {
+                lastDiskSaveMs[jobId] = now
+                DownloadRepository.upsertQueueJob(root, job)
+            }
             emitJobUpdate(job)
 
             val prevNotif = lastNotifMs[jobId] ?: 0L

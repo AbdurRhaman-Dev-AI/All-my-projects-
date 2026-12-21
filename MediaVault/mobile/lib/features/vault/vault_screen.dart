@@ -111,6 +111,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             ref.read(libraryProvider.notifier).refresh(forceReload: true),
         color: AppColors.primary,
         child: CustomScrollView(
+          cacheExtent: 500,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             // Clean Minimal Header

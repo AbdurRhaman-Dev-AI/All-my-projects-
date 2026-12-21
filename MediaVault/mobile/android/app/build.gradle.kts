@@ -28,6 +28,17 @@ android {
                 "lib/x86_64/**",
             )
         }
+        resources {
+            excludes += setOf(
+                "META-INF/*.kotlin_module",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.version",
+                "DebugProbesKt.bin",
+                "kotlin/**",
+                "kotlin-tooling-metadata.json",
+            )
+        }
     }
 
     buildTypes {

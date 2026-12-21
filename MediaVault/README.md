@@ -4,10 +4,14 @@
   <p><strong>Free, Open-Source Media Downloader &amp; Library (Standalone Android APK + PC Web/FastAPI App)</strong></p>
 </div>
 
-## Download Standalone Android App (v3.2.0 — No Server Required!)
-Install **MediaVault** directly on any Android phone (`arm64-v8a` & `armeabi-v7a`, Android 7.0+). Powered by **pure-Dart native extractors**, a **background Foreground Service**, and Android's built-in hardware **`MediaMuxer`**, it detects links in under a second and downloads reliably in the background — completely free, private, and open-source with **no PC or server needed**.
+## Download Standalone Android App (v3.2.1 — Under 30 MB, No Server Required!)
+Install **MediaVault** directly on any Android phone (`arm64-v8a` & `armeabi-v7a`, Android 7.0+). Powered by **pure-Dart native extractors**, a **background Foreground Service**, and Android's built-in hardware **`MediaMuxer`**, it detects links in under a second and downloads smoothly in the background — completely free, private, and open-source with **no PC or server needed**.
 
-### Android Features (v3.2.0)
+- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.2.1.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.1/MediaVault-v3.2.1.apk) ([32-bit older phones](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.2.1/MediaVault-v3.2.1-armv7.apk))
+- **Release Notes:** [MediaVault Android v3.2.1](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.2.1)
+
+### Android Features (v3.2.1)
+- **Under 30 MB Split-Per-ABI APKs & 60/120fps Smooth UI:** Coalesced queue progress batching, throttled background disk writes (`2s`), capped decoded image cache (`60 MB`), stripped APK metadata, and obfuscated AOT builds.
 - **Batch Download for YT Music / Mix Playlists (20 at once):** Paste any YouTube playlist, YouTube Music playlist, or Mix link (`list=RD...`, `OLAK5uy_...`, `PL...`), choose **Video / Audio / Image**, pick **resolution & estimated size**, and download up to **20 items simultaneously** with no queue or library limits.
 - **Background Downloading + Pause & Resume:** Native Android Foreground Service (`stopWithTask="false"`) with WakeLock/WifiLock keeps large/long downloads running when you close the app, supports true `.part` HTTP `Range` / chunked pause & resume, and persists download history across restarts.
 - **Video, Audio & Image Sections with Real Sizes:** Shows exact/probed sizes and resolutions across platforms, with native `.m4a` audio extraction for videos without separate audio streams.
