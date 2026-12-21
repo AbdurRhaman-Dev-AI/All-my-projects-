@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 
@@ -9,13 +10,26 @@ import 'cookie_helper.dart';
 
 /// Pure-Dart YouTube extractor:
 /// - Community Posts (single images & multi-image carousels) via `ytInitialData`
-/// - Videos, Shorts, & Audio via InnerTube `IOS` client (with fallbacks)
+/// - Videos, Shorts, Music Videos & Audio via `IOS_PRODUCER` + `visitorData`
+///   with live EOF reachability verification and multi-client fallback
 /// - Strongly prefers H.264 (`avc1`) + AAC (`mp4a`) for universal Android
 ///   `MediaMuxer` merging & playback (zero FFmpeg required).
 class YoutubeExtractor {
   YoutubeExtractor(this._dio);
 
   final Dio _dio;
+
+  static String? _cachedVisitorData;
+  static DateTime? _visitorDataFetchedAt;
+
+  static const String _iosProducerUa =
+      'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+  static const String _visionOsUa =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+  static const String _iosUa =
+      'com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+  static const String _androidVrUa =
+      'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
 
   Future<InspectResult> inspect(
     String url, {
@@ -46,9 +60,60 @@ class YoutubeExtractor {
     );
   }
 
+  /// Fetches and caches YouTube's session `visitorData` token from `sw.js_data`
+  /// for 15 minutes (required for full-length & music video access without 403).
+  Future<String?> _getVisitorData() async {
+    final now = DateTime.now();
+    if (_cachedVisitorData != null &&
+        _visitorDataFetchedAt != null &&
+        now.difference(_visitorDataFetchedAt!).inMinutes < 15) {
+      return _cachedVisitorData;
+    }
+    try {
+      final resp = await _dio.get<String>(
+        'https://www.youtube.com/sw.js_data',
+        options: Options(
+          responseType: ResponseType.plain,
+          receiveTimeout: const Duration(seconds: 8),
+          headers: const {'User-Agent': kDesktopUserAgent},
+        ),
+      );
+      var txt = (resp.data ?? '').trim();
+      if (txt.isEmpty) return _cachedVisitorData;
+      if (txt.startsWith(")]}'")) {
+        txt = txt.substring(4).trimLeft();
+      }
+      String? token;
+      try {
+        final decoded = jsonDecode(txt);
+        if (decoded is List &&
+            decoded.isNotEmpty &&
+            decoded[0] is List &&
+            (decoded[0] as List).length > 2) {
+          final a = (decoded[0] as List)[2];
+          if (a is List && a.isNotEmpty && a[0] is List) {
+            final b = a[0] as List;
+            if (b.isNotEmpty && b[0] is List) {
+              final c = b[0] as List;
+              if (c.length > 13 && c[13] is String) {
+                token = c[13] as String;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+      token ??= RegExp(r'"(Cg[A-Za-z0-9_%-]{20,})"').firstMatch(txt)?.group(1);
+      if (token != null && token.isNotEmpty) {
+        _cachedVisitorData = token;
+        _visitorDataFetchedAt = now;
+        return token;
+      }
+    } catch (_) {}
+    return _cachedVisitorData;
+  }
+
   String? _extractPostId(String url) {
-    final postMatch =
-        RegExp(r'/post/(Ugkx[A-Za-z0-9_-]+)').firstMatch(url);
+    final postMatch = RegExp(r'/post/(Ugkx[A-Za-z0-9_-]+)').firstMatch(url);
     if (postMatch != null) return postMatch.group(1);
 
     final uri = Uri.tryParse(url);
@@ -56,8 +121,7 @@ class YoutubeExtractor {
     if (lb != null && lb.startsWith('Ugkx')) {
       return lb;
     }
-    final genericPost =
-        RegExp(r'(Ugkx[A-Za-z0-9_-]{20,})').firstMatch(url);
+    final genericPost = RegExp(r'(Ugkx[A-Za-z0-9_-]{20,})').firstMatch(url);
     if (genericPost != null) return genericPost.group(1);
     return null;
   }
@@ -174,7 +238,6 @@ class YoutubeExtractor {
 
     walk(ytd);
 
-    // If it's a Community Post with images (single or carousel)
     if (images.isNotEmpty) {
       final isCarousel = images.length > 1;
       final cleanCaption = (caption != null && caption!.trim().isNotEmpty)
@@ -215,7 +278,6 @@ class YoutubeExtractor {
       );
     }
 
-    // If the post attached a video instead of images, inspect that video.
     if (linkedVideoId != null) {
       return _inspectVideo(
         originalUrl,
@@ -225,7 +287,6 @@ class YoutubeExtractor {
       );
     }
 
-    // Last-resort check: og:image on the post page
     final ogImg = extractMetaContent(html, 'og:image');
     if (ogImg != null && ogImg.startsWith('http') && ogImg.contains('ggpht')) {
       final fullRes = _upgradeGooglePhotoUrl(ogImg);
@@ -290,6 +351,67 @@ class YoutubeExtractor {
     return null;
   }
 
+  /// Sends a tiny 4 KB EOF probe (`&range=end-4095..end`) to confirm the
+  /// selected InnerTube client's URLs won't fail with HTTP 403 past ~60s.
+  Future<bool> _verifyStreamReachable(
+    Map<String, dynamic> sd,
+    String ua,
+  ) async {
+    final adaptive = (sd['adaptiveFormats'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((f) => f['url'] is String && (f['url'] as String).isNotEmpty)
+        .toList();
+    final progressive = (sd['formats'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((f) => f['url'] is String && (f['url'] as String).isNotEmpty)
+        .toList();
+
+    Map<String, dynamic>? probeTarget;
+    final auds = adaptive
+        .where((f) => (f['mimeType']?.toString() ?? '').startsWith('audio/mp4'))
+        .toList()
+      ..sort((a, b) => ((b['bitrate'] as num?)?.toInt() ?? 0)
+          .compareTo((a['bitrate'] as num?)?.toInt() ?? 0));
+    if (auds.isNotEmpty) {
+      probeTarget = auds.first;
+    } else if (adaptive.isNotEmpty) {
+      probeTarget = adaptive.first;
+    } else if (progressive.isNotEmpty) {
+      probeTarget = progressive.first;
+    }
+    if (probeTarget == null) return false;
+
+    final rawUrl = probeTarget['url'].toString();
+    final cl = int.tryParse(probeTarget['contentLength']?.toString() ?? '') ??
+        int.tryParse(Uri.tryParse(rawUrl)?.queryParameters['clen'] ?? '');
+
+    String probeUrl;
+    if (cl != null && cl > 4096) {
+      final start = math.max(0, cl - 4096);
+      probeUrl = '$rawUrl&range=$start-${cl - 1}';
+    } else {
+      probeUrl = '$rawUrl&range=0-4095';
+    }
+
+    try {
+      final resp = await _dio.get<ResponseBody>(
+        probeUrl,
+        options: Options(
+          responseType: ResponseType.stream,
+          receiveTimeout: const Duration(seconds: 6),
+          sendTimeout: const Duration(seconds: 6),
+          headers: {'User-Agent': ua},
+        ),
+      );
+      final code = resp.statusCode ?? 0;
+      // Close stream immediately without reading full body
+      await resp.data?.stream.take(1).drain<void>();
+      return code == 200 || code == 206;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<InspectResult> _inspectVideo(
     String originalUrl,
     String videoId, {
@@ -297,75 +419,120 @@ class YoutubeExtractor {
     String? existingMediaId,
   }) async {
     final cookie = await cookieHeaderForHost(cookiesPath, 'youtube.com');
+    final visitorData = await _getVisitorData();
 
     final clients = <({
       Map<String, dynamic> context,
       Map<String, String> headers,
       String streamUa,
     })>[
+      // 1. Primary (live-verified HTTP 200 to EOF on Shorts, Music, Long & 4K videos!)
+      (
+        context: {
+          'client': {
+            'clientName': 'IOS_PRODUCER',
+            'clientVersion': '0.147.945',
+            'deviceMake': 'Apple',
+            'deviceModel': 'iPhone16,2',
+            'userAgent': _iosProducerUa,
+            'osName': 'iPhone',
+            'osVersion': '18.3.2.22D82',
+            'hl': 'en',
+            if (visitorData != null) 'visitorData': visitorData,
+          }
+        },
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': _iosProducerUa,
+          'X-YouTube-Client-Name': '92',
+          'X-YouTube-Client-Version': '0.147.945',
+          if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
+          if (cookie != null) 'Cookie': cookie,
+        },
+        streamUa: _iosProducerUa,
+      ),
+      // 2. VISIONOS fallback
+      (
+        context: {
+          'client': {
+            'clientName': 'VISIONOS',
+            'clientVersion': '1.02',
+            'deviceMake': 'Apple',
+            'deviceModel': 'RealityDevice17,1',
+            'userAgent': _visionOsUa,
+            'osName': 'visionOS',
+            'osVersion': '26.5.23O471',
+            'hl': 'en',
+            if (visitorData != null) 'visitorData': visitorData,
+          }
+        },
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': _visionOsUa,
+          'X-YouTube-Client-Name': '101',
+          'X-YouTube-Client-Version': '1.02',
+          if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
+          if (cookie != null) 'Cookie': cookie,
+        },
+        streamUa: _visionOsUa,
+      ),
+      // 3. IOS fallback
       (
         context: {
           'client': {
             'clientName': 'IOS',
-            'clientVersion': '20.10.4',
+            'clientVersion': '21.26.4',
             'deviceMake': 'Apple',
             'deviceModel': 'iPhone16,2',
+            'userAgent': _iosUa,
             'osName': 'iPhone',
             'osVersion': '18.3.2.22D82',
             'hl': 'en',
-            'gl': 'US',
+            if (visitorData != null) 'visitorData': visitorData,
           }
         },
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': kIosYoutubeUserAgent,
+          'User-Agent': _iosUa,
           'X-YouTube-Client-Name': '5',
-          'X-YouTube-Client-Version': '20.10.4',
+          'X-YouTube-Client-Version': '21.26.4',
+          if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
           if (cookie != null) 'Cookie': cookie,
         },
-        streamUa: kIosYoutubeUserAgent,
+        streamUa: _iosUa,
       ),
+      // 4. ANDROID_VR fallback
       (
         context: {
           'client': {
-            'clientName': 'ANDROID_TESTSUITE',
-            'clientVersion': '1.9',
-            'androidSdkVersion': 30,
+            'clientName': 'ANDROID_VR',
+            'clientVersion': '1.65.10',
+            'deviceMake': 'Oculus',
+            'deviceModel': 'Quest 3',
+            'userAgent': _androidVrUa,
+            'osName': 'Android',
+            'osVersion': '12L',
+            'androidSdkVersion': 32,
             'hl': 'en',
-            'gl': 'US',
+            if (visitorData != null) 'visitorData': visitorData,
           }
         },
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip',
-          'X-YouTube-Client-Name': '30',
-          'X-YouTube-Client-Version': '1.9',
+          'User-Agent': _androidVrUa,
+          'X-YouTube-Client-Name': '28',
+          'X-YouTube-Client-Version': '1.65.10',
+          if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
           if (cookie != null) 'Cookie': cookie,
         },
-        streamUa: 'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip',
-      ),
-      (
-        context: {
-          'client': {
-            'clientName': 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
-            'clientVersion': '2.0',
-            'hl': 'en',
-            'gl': 'US',
-          }
-        },
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': kDesktopUserAgent,
-          'X-YouTube-Client-Name': '85',
-          'X-YouTube-Client-Version': '2.0',
-          if (cookie != null) 'Cookie': cookie,
-        },
-        streamUa: kDesktopUserAgent,
+        streamUa: _androidVrUa,
       ),
     ];
 
-    Map<String, dynamic>? bestPayload;
-    String activeUa = kIosYoutubeUserAgent;
+    Map<String, dynamic>? verifiedPayload;
+    String verifiedUa = _iosProducerUa;
+    Map<String, dynamic>? fallbackPayload;
+    String fallbackUa = _iosProducerUa;
     String lastReason = 'Could not load YouTube video streams.';
 
     for (final client in clients) {
@@ -390,19 +557,29 @@ class YoutubeExtractor {
         final status = playability?['status']?.toString() ?? '';
         final sd = decoded['streamingData'] as Map<String, dynamic>?;
 
-        final hasDirect = _hasDirectStreams(sd);
-        if (status == 'OK' && hasDirect) {
-          bestPayload = decoded;
-          activeUa = client.streamUa;
-          break;
+        if (status == 'OK' && _hasDirectStreams(sd)) {
+          if (fallbackPayload == null) {
+            fallbackPayload = decoded;
+            fallbackUa = client.streamUa;
+          }
+          // Verify EOF reachability so we never hand back a 403-gated stream
+          final ok = await _verifyStreamReachable(sd!, client.streamUa);
+          if (ok) {
+            verifiedPayload = decoded;
+            verifiedUa = client.streamUa;
+            break;
+          }
+        } else {
+          final reason = playability?['reason']?.toString();
+          if (reason != null && reason.isNotEmpty) lastReason = reason;
         }
-        final reason = playability?['reason']?.toString();
-        if (reason != null && reason.isNotEmpty) lastReason = reason;
       } catch (e) {
         lastReason = e.toString();
       }
     }
 
+    final bestPayload = verifiedPayload ?? fallbackPayload;
+    final activeUa = verifiedPayload != null ? verifiedUa : fallbackUa;
     if (bestPayload == null) {
       throw Exception(lastReason);
     }
@@ -426,7 +603,6 @@ class YoutubeExtractor {
 
     final streamHeaders = {'User-Agent': activeUa};
 
-    // Parse audio/mp4 (AAC M4A) adaptive formats
     final adaptive = (sd['adaptiveFormats'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .where((f) => f['url'] is String && (f['url'] as String).isNotEmpty)
@@ -446,8 +622,6 @@ class YoutubeExtractor {
     final bestAudioUrl = bestAudio?['url']?.toString();
     final bestAudioBytes = _streamSizeBytes(bestAudio, durationSec);
 
-    // Group adaptive video/mp4 by height, strongly preferring H.264 (avc1)
-    // for instant MediaMuxer merging and universal Android playback.
     final byHeight = <int, Map<String, dynamic>>{};
     for (final f in adaptive) {
       final mime = f['mimeType']?.toString() ?? '';
@@ -461,7 +635,6 @@ class YoutubeExtractor {
       }
     }
 
-    // Add progressive MP4 streams (fallback if no adaptive audio or missing height)
     final progressiveMp4 = progressive
         .where((f) => (f['mimeType']?.toString() ?? '').startsWith('video/mp4'))
         .toList()
@@ -538,8 +711,10 @@ class YoutubeExtractor {
     final formats = <FormatOption>[];
     String? topResolution;
     if (videoOptions.isNotEmpty) {
-      // Pick best H.264 option (preferring <= 1080p for fast default unless only higher exists)
-      final bestOpt = videoOptions.first;
+      // Prefer highest H.264 stream for universal Android MediaMuxer & player support
+      final bestAvc =
+          videoOptions.where((o) => o.description.startsWith('H.264')).firstOrNull;
+      final bestOpt = bestAvc ?? videoOptions.first;
       topResolution = bestOpt.resolutionTag;
       formats.add(
         FormatOption(

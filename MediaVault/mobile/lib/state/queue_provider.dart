@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -493,23 +494,216 @@ class QueueNotifier extends Notifier<QueueState> {
     required CancelToken cancelToken,
     required void Function(int received, int total) onProgress,
   }) async {
-    final resp = await dio.download(
-      url,
-      destPath,
-      cancelToken: cancelToken,
-      deleteOnError: true,
-      options: Options(
+    final isGoogleVideo = url.contains('googlevideo.com/');
+    if (isGoogleVideo) {
+      final totalLen = await _resolveContentLength(
+        dio: dio,
+        url: url,
         headers: headers,
-        followRedirects: true,
-        receiveTimeout: const Duration(minutes: 5),
-        validateStatus: (status) => status != null && status >= 200 && status < 400,
-      ),
-      onReceiveProgress: onProgress,
-    );
-    final code = resp.statusCode ?? 0;
-    if (code >= 400) {
-      throw Exception('Download server returned HTTP $code.');
+        cancelToken: cancelToken,
+      );
+      if (totalLen != null && totalLen > 0) {
+        await _downloadChunkedGoogleVideo(
+          dio: dio,
+          url: url,
+          destPath: destPath,
+          totalLen: totalLen,
+          headers: headers,
+          cancelToken: cancelToken,
+          onProgress: onProgress,
+        );
+        return;
+      }
     }
+
+    // Standard download with automatic retry on transient connection drop
+    const maxAttempts = 3;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final resp = await dio.download(
+          url,
+          destPath,
+          cancelToken: cancelToken,
+          deleteOnError: true,
+          options: Options(
+            headers: headers,
+            followRedirects: true,
+            receiveTimeout: const Duration(minutes: 5),
+            validateStatus: (status) =>
+                status != null && status >= 200 && status < 400,
+          ),
+          onReceiveProgress: onProgress,
+        );
+        final code = resp.statusCode ?? 0;
+        if (code >= 400) {
+          throw Exception('Download server returned HTTP $code.');
+        }
+        return;
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel || !_isRetryableDownloadError(e)) {
+          rethrow;
+        }
+        if (attempt >= maxAttempts) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
+      }
+    }
+  }
+
+  Future<int?> _resolveContentLength({
+    required Dio dio,
+    required String url,
+    required Map<String, String> headers,
+    required CancelToken cancelToken,
+  }) async {
+    final clenParam = Uri.tryParse(url)?.queryParameters['clen'];
+    final parsed = int.tryParse(clenParam ?? '');
+    if (parsed != null && parsed > 0) return parsed;
+
+    try {
+      final resp = await dio.get<ResponseBody>(
+        '$url&range=0-0',
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          receiveTimeout: const Duration(seconds: 10),
+          headers: headers,
+        ),
+      );
+      await resp.data?.stream.take(1).drain<void>();
+      final cr = resp.headers.value('content-range');
+      if (cr != null) {
+        final m = RegExp(r'/(\d+)$').firstMatch(cr.trim());
+        final total = int.tryParse(m?.group(1) ?? '');
+        if (total != null && total > 0) return total;
+      }
+      final cl = int.tryParse(resp.headers.value('content-length') ?? '');
+      if (cl != null && cl > 1) return cl;
+    } catch (_) {}
+    return null;
+  }
+
+  /// Downloads YouTube `googlevideo.com` streams in 2 MB chunks with per-chunk
+  /// retry so long videos never fail with `Connection closed while receiving data`.
+  Future<void> _downloadChunkedGoogleVideo({
+    required Dio dio,
+    required String url,
+    required String destPath,
+    required int totalLen,
+    required Map<String, String> headers,
+    required CancelToken cancelToken,
+    required void Function(int received, int total) onProgress,
+  }) async {
+    const chunkSize = 2 * 1024 * 1024; // 2 MB
+    const maxChunkAttempts = 4;
+    final file = File(destPath);
+    if (await file.exists()) await file.delete();
+    final raf = await file.open(mode: FileMode.write);
+
+    try {
+      var offset = 0;
+      while (offset < totalLen) {
+        if (cancelToken.isCancelled) {
+          throw DioException(
+            requestOptions: RequestOptions(path: url),
+            type: DioExceptionType.cancel,
+          );
+        }
+
+        final end = math.min(offset + chunkSize - 1, totalLen - 1);
+        final chunkUrl = '$url&range=$offset-$end';
+        var chunkDone = false;
+
+        for (var attempt = 1; attempt <= maxChunkAttempts; attempt++) {
+          final chunkStart = offset;
+          var writtenInChunk = 0;
+          try {
+            raf.setPositionSync(chunkStart);
+            final resp = await dio.get<ResponseBody>(
+              chunkUrl,
+              cancelToken: cancelToken,
+              options: Options(
+                responseType: ResponseType.stream,
+                followRedirects: true,
+                receiveTimeout: const Duration(seconds: 45),
+                headers: headers,
+                validateStatus: (status) =>
+                    status != null && status >= 200 && status < 400,
+              ),
+            );
+            final body = resp.data;
+            if (body == null) {
+              throw Exception('Empty response stream for video chunk.');
+            }
+            final code = resp.statusCode ?? 0;
+            if (code >= 400) {
+              throw Exception('Download server returned HTTP $code.');
+            }
+
+            await for (final bytes in body.stream) {
+              if (cancelToken.isCancelled) {
+                throw DioException(
+                  requestOptions: RequestOptions(path: chunkUrl),
+                  type: DioExceptionType.cancel,
+                );
+              }
+              raf.writeFromSync(bytes);
+              writtenInChunk += bytes.length;
+              onProgress(chunkStart + writtenInChunk, totalLen);
+            }
+
+            if (writtenInChunk == 0) {
+              throw Exception('Server closed chunk stream before sending data.');
+            }
+            offset = chunkStart + writtenInChunk;
+            chunkDone = true;
+            break;
+          } catch (e) {
+            if (e is DioException && e.type == DioExceptionType.cancel) rethrow;
+            final retryable = e is DioException
+                ? _isRetryableDownloadError(e)
+                : !e.toString().contains('HTTP 403') &&
+                    !e.toString().contains('HTTP 404');
+            if (!retryable || attempt >= maxChunkAttempts) rethrow;
+            // Reset file cursor back to the start of this chunk before retrying
+            raf.setPositionSync(chunkStart);
+            await Future<void>.delayed(
+              Duration(milliseconds: 500 * (1 << (attempt - 1))),
+            );
+          }
+        }
+
+        if (!chunkDone) {
+          throw Exception('Failed to download video chunk after retries.');
+        }
+      }
+      await raf.flush();
+    } catch (_) {
+      try {
+        await raf.close();
+      } catch (_) {}
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    } finally {
+      try {
+        await raf.close();
+      } catch (_) {}
+    }
+  }
+
+  bool _isRetryableDownloadError(DioException e) {
+    final code = e.response?.statusCode;
+    if (code == 403 || code == 404 || code == 401 || code == 410) {
+      return false;
+    }
+    return e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.unknown;
   }
 
   String _buildSafeStem(String caption, String jobId) {

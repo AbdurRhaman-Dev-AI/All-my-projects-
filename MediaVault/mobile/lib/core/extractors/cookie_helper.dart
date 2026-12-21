@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+
 /// Shared HTTP, cookie, HTML/JSON decoding, and site-classification helpers
 /// used by all pure-Dart native extractors.
 const String kDesktopUserAgent =
@@ -208,6 +210,41 @@ String normalizeCreator(String? raw) {
 }
 
 String classifyExtractError(Object error) {
+  if (error is DioException) {
+    if (error.type == DioExceptionType.cancel) {
+      return 'Cancelled';
+    }
+    final status = error.response?.statusCode;
+    if (status == 403) {
+      return 'Access denied (HTTP 403) by the media server. Try again or pick another quality.';
+    }
+    if (status == 404) {
+      return 'This post could not be found. It may have been deleted or the URL is invalid.';
+    }
+    if (status == 429) {
+      return 'Rate-limited by the platform. Wait a moment and try again.';
+    }
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return 'The server took too long to respond. Please try again.';
+    }
+    final inner = error.error?.toString().toLowerCase() ?? '';
+    if (inner.contains('connection closed') ||
+        inner.contains('broken pipe') ||
+        inner.contains('connection reset')) {
+      return 'Connection dropped while downloading. Check your internet and tap retry.';
+    }
+    if (error.type == DioExceptionType.connectionError ||
+        inner.contains('socketexception') ||
+        inner.contains('failed host lookup')) {
+      return 'Network error while reaching the site. Check your internet connection and try again.';
+    }
+    if (status != null) {
+      return 'Download server returned HTTP $status. Please try again.';
+    }
+  }
+
   var msg = error.toString().trim();
   msg = msg.replaceFirst(RegExp(r'^Exception:\s*'), '');
   msg = msg.replaceFirst(RegExp(r'^Bad state:\s*'), '');
@@ -222,6 +259,11 @@ String classifyExtractError(Object error) {
   }
 
   final lower = msg.toLowerCase();
+  if (lower.contains('connection closed') ||
+      lower.contains('connection reset') ||
+      lower.contains('broken pipe')) {
+    return 'Connection dropped while downloading. Check your internet and tap retry.';
+  }
   if (lower.contains('socketexception') ||
       lower.contains('failed host lookup') ||
       lower.contains('connection error') ||
@@ -234,6 +276,9 @@ String classifyExtractError(Object error) {
   }
   if (lower.contains('429') || lower.contains('rate limit')) {
     return 'Rate-limited by the platform. Wait a moment and try again.';
+  }
+  if (lower.contains('403') || lower.contains('forbidden')) {
+    return 'Access denied (HTTP 403) by the media server. Try again or pick another quality.';
   }
   if (lower.contains('404') ||
       lower.contains('not found') ||

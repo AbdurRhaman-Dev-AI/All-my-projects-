@@ -4,11 +4,11 @@
   <p><strong>Free, Open-Source Media Downloader &amp; Library (Ultra-Light Standalone Android APK + PC Web/FastAPI App)</strong></p>
 </div>
 
-## Download Standalone Android App (v3.0.0 — Under 30 MB, No Server Required!)
+## Download Standalone Android App (v3.0.1 — Under 30 MB, No Server Required!)
 Install **MediaVault** directly on any Android phone (`arm64-v8a` & `armeabi-v7a`, Android 7.0+). Powered by **pure-Dart native extractors** and Android's built-in hardware **`MediaMuxer`**, it detects links in under a second and stays **online 24/7 on your phone's own Wi-Fi / 4G / 5G connection** — completely free, private, and open-source with **no PC or server needed**.
 
-- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.0.0.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.0.0/MediaVault-v3.0.0.apk)
-- **Release Notes:** [MediaVault Android v3.0.0](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.0.0)
+- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.0.1.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.0.1/MediaVault-v3.0.1.apk) ([32-bit older phones](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.0.1/MediaVault-v3.0.1-armv7.apk))
+- **Release Notes:** [MediaVault Android v3.0.1](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.0.1)
 
 ### Android Features (v3.0.0)
 - **Under 30 MB Universal APK:** Zero Python/FFmpeg bloat; works on both 32-bit and 64-bit ARM Android phones.
