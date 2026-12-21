@@ -726,6 +726,24 @@ class QueueNotifier extends Notifier<QueueState> {
     return fallback.isNotEmpty ? fallback : 'jpg';
   }
 
+  Future<void> retry(String jobId) async {
+    final idx = state.jobs.indexWhere((j) => j.jobId == jobId);
+    if (idx < 0) return;
+    final original = state.jobs[idx];
+    if (original.status.isActive) return;
+
+    final reset = original.copyWith(
+      status: QueueStatus.queued,
+      percent: 0.0,
+      clearSpeed: true,
+      clearEta: true,
+      clearError: true,
+    );
+    _updateJob(jobId, (_) => reset);
+    // Re-inspect fresh stream URLs on retry so expired links never fail again.
+    unawaited(_runJob(job: reset, tags: const [], notes: ''));
+  }
+
   Future<void> cancel(String jobId) async {
     final token = _cancelTokens.remove(jobId);
     if (token != null && !token.isCancelled) {
@@ -736,6 +754,7 @@ class QueueNotifier extends Notifier<QueueState> {
       (j) => j.copyWith(
         status: QueueStatus.failed,
         error: 'Cancelled',
+        clearSpeed: true,
         clearEta: true,
       ),
     );

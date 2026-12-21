@@ -58,9 +58,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     _videoController = controller;
     try {
       await controller.initialize();
-      controller.addListener(() {
-        if (mounted) setState(() {});
-      });
+      // Do NOT call setState() on every frame tick; ValueListenableBuilder
+      // updates only the overlay controls smoothly at 60/120fps.
       if (mounted) setState(() => _videoReady = true);
     } catch (_) {
       // Fallback UI handles unsupported codecs gracefully.
@@ -80,7 +79,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     setState(() => _exporting = true);
     try {
       final files = _item.primaryFilePaths;
-      final single = (index != null && index < files.length) ? files[index] : null;
+      final single =
+          (index != null && index < files.length) ? files[index] : null;
       final customUri = ref.read(settingsProvider).folderUriFor(_item.mediaType);
       final saved = await ref
           .read(localVaultRepositoryProvider)
@@ -191,37 +191,39 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
       appBar: AppBar(
         title: Text(
           _item.creator,
-          style: theme.textTheme.titleMedium?.copyWith(
+          style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
         actions: [
           IconButton(
             onPressed: _shareMedia,
+            visualDensity: VisualDensity.compact,
             tooltip: 'Share',
-            icon: const Icon(Icons.share_rounded, size: 20),
+            icon: const Icon(Icons.share_rounded, size: 19),
           ),
           IconButton(
             onPressed: _confirmDelete,
+            visualDensity: VisualDensity.compact,
             tooltip: 'Delete',
-            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            icon: const Icon(Icons.delete_outline_rounded, size: 19),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
         children: [
           // Offline Local Media Preview
           ClipRRect(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             child: Container(
               color: Colors.black,
-              constraints: const BoxConstraints(minHeight: 220, maxHeight: 380),
+              constraints: const BoxConstraints(minHeight: 200, maxHeight: 360),
               child: _buildPreview(files),
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           // Primary Actions
           Row(
@@ -231,21 +233,21 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                   onPressed: _exporting ? null : () => _saveToDownloads(),
                   icon: _exporting
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
+                          width: 14,
+                          height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.save_alt_rounded, size: 18),
+                      : const Icon(Icons.save_alt_rounded, size: 17),
                   label: Text(
-                    files.length > 1 ? 'Save All to Downloads' : 'Save to Downloads',
+                    files.length > 1 ? 'Save All' : 'Save to Downloads',
                   ),
                 ),
               ),
               if (files.length > 1) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 OutlinedButton(
                   onPressed: _exporting
                       ? null
@@ -253,8 +255,9 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                   child: const Text('This'),
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               IconButton.outlined(
+                visualDensity: VisualDensity.compact,
                 onPressed: () async {
                   final uri = Uri.tryParse(_item.originalUrl);
                   if (uri != null) {
@@ -262,12 +265,12 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                   }
                 },
                 tooltip: 'Open original link',
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                icon: const Icon(Icons.open_in_new_rounded, size: 17),
               ),
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           // Metadata Card
           GlassCard(
@@ -275,8 +278,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 5,
+                  runSpacing: 5,
                   children: [
                     PlatformChip(
                       platform: _item.platform,
@@ -292,16 +295,19 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 9),
                 Text(
                   _item.caption.isNotEmpty ? _item.caption : 'Untitled media',
-                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   'Saved ${formatRelativeDate(_item.createdAt)}',
                   style: AppTheme.monoStyle(
-                    fontSize: 10,
+                    fontSize: 9.5,
                     color: scheme.outline,
                   ),
                 ),
@@ -309,7 +315,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           // Tags & Notes Editor
           GlassCard(
@@ -319,12 +325,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                 Text(
                   'TAGS & NOTES',
                   style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 0.7,
+                    fontSize: 10.5,
+                    letterSpacing: 0.6,
                     fontWeight: FontWeight.w600,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -333,22 +340,22 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                         onSubmitted: (_) => _addTag(),
                         decoration: const InputDecoration(
                           hintText: 'Add tag...',
-                          isDense: true,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     IconButton.filledTonal(
+                      visualDensity: VisualDensity.compact,
                       onPressed: _addTag,
-                      icon: const Icon(Icons.add_rounded),
+                      icon: const Icon(Icons.add_rounded, size: 18),
                     ),
                   ],
                 ),
                 if (_tags.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                    spacing: 5,
+                    runSpacing: 5,
                     children: _tags
                         .map(
                           (tag) => InputChip(
@@ -359,15 +366,15 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                         .toList(),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _notesInput,
-                  maxLines: 3,
+                  maxLines: 2,
                   decoration: const InputDecoration(
                     hintText: 'Add notes about this media...',
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.tonal(
@@ -409,19 +416,22 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
               child: Container(
                 color: Colors.transparent,
                 alignment: Alignment.center,
-                child: AnimatedOpacity(
-                  opacity: vc.value.isPlaying ? 0.0 : 1.0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      size: 36,
-                      color: Colors.white,
+                child: ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: vc,
+                  builder: (_, val, __) => AnimatedOpacity(
+                    opacity: val.isPlaying ? 0.0 : 1.0,
+                    duration: const Duration(milliseconds: 160),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: 34,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
@@ -444,23 +454,39 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     if (_item.mediaType == 'audio') {
       final vc = _videoController;
       return SizedBox(
-        height: 200,
+        height: 170,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(
               Icons.graphic_eq_rounded,
-              size: 56,
+              size: 46,
               color: AppColors.primary,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             if (_videoReady && vc != null)
-              IconButton.filled(
-                onPressed: () => vc.value.isPlaying ? vc.pause() : vc.play(),
-                icon: Icon(
-                  vc.value.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+              ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: vc,
+                builder: (_, val, __) => Column(
+                  children: [
+                    IconButton.filled(
+                      onPressed: () =>
+                          val.isPlaying ? vc.pause() : vc.play(),
+                      icon: Icon(
+                        val.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${formatDuration(val.position.inSeconds)} / ${formatDuration(val.duration.inSeconds)}',
+                      style: AppTheme.monoStyle(
+                        fontSize: 10,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -471,7 +497,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     if (files.isNotEmpty &&
         (_item.mediaType == 'image' || _item.mediaType == 'carousel')) {
       return SizedBox(
-        height: 360,
+        height: 340,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
@@ -479,29 +505,37 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
               itemCount: files.length,
               onPageChanged: (i) => setState(() => _carouselIndex = i),
               itemBuilder: (context, i) {
-                final f = File(files[i]);
-                if (!f.existsSync()) return const SizedBox.shrink();
                 return InteractiveViewer(
-                  child: Image.file(f, fit: BoxFit.contain),
+                  child: Image.file(
+                    File(files[i]),
+                    gaplessPlayback: true,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white38,
+                      ),
+                    ),
+                  ),
                 );
               },
             ),
             if (files.length > 1)
               Positioned(
-                bottom: 12,
+                bottom: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+                    horizontal: 9,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: Colors.black.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '${_carouselIndex + 1} / ${files.length}',
                     style: AppTheme.monoStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       color: Colors.white,
                     ),
                   ),
@@ -513,14 +547,24 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     }
 
     final thumb = _item.thumbnailPath;
-    if (thumb != null && thumb.isNotEmpty && File(thumb).existsSync()) {
-      return Image.file(File(thumb), fit: BoxFit.contain, height: 280);
+    if (thumb != null && thumb.isNotEmpty) {
+      return Image.file(
+        File(thumb),
+        fit: BoxFit.contain,
+        height: 260,
+        errorBuilder: (_, __, ___) => const SizedBox(
+          height: 200,
+          child: Center(
+            child: Icon(Icons.movie_outlined, size: 42, color: Colors.white38),
+          ),
+        ),
+      );
     }
 
     return const SizedBox(
-      height: 220,
+      height: 200,
       child: Center(
-        child: Icon(Icons.movie_outlined, size: 48, color: Colors.white38),
+        child: Icon(Icons.movie_outlined, size: 42, color: Colors.white38),
       ),
     );
   }

@@ -112,16 +112,16 @@ class SettingsScreen extends ConsumerWidget {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 22),
         children: [
           Text(
             'Settings',
-            style: theme.textTheme.titleLarge?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
 
           // Slim Native Fast Engine Card
           GlassCard(
@@ -162,7 +162,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Custom Save Locations Card (Videos / Audio / Images)
           GlassCard(
@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Appearance Card (text-only segments so "System" never wraps)
           GlassCard(
@@ -258,7 +258,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Downloads & Default Quality Card
           GlassCard(
@@ -278,6 +278,7 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (v) =>
                       ref.read(settingsProvider.notifier).setAutoExport(v),
                   contentPadding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
                   title: const Text('Auto-save to selected folders'),
                   subtitle: const Text('Appears in Gallery & Files'),
                 ),
@@ -307,13 +308,15 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Cookies Card
           GlassCard(
             padding: EdgeInsets.zero,
             child: ListTile(
-              leading: const Icon(Icons.cookie_outlined, size: 20),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              leading: const Icon(Icons.cookie_outlined, size: 19),
               title: const Text('Platform Cookies'),
               subtitle: const Text('Optional for private / restricted posts'),
               trailing: StatusPill(
@@ -326,12 +329,12 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Center(
             child: Text(
-              'MediaVault Android · v3.0.1 · Fast Native Open-Source',
+              'MediaVault Android · v3.0.2 · Fast Native Open-Source',
               style: AppTheme.monoStyle(
-                fontSize: 10,
+                fontSize: 9.5,
                 color: scheme.outline,
               ),
             ),
@@ -363,7 +366,9 @@ class _FolderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(icon, size: 20, color: AppColors.primary),
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(icon, size: 19, color: AppColors.primary),
       title: Text(title, style: Theme.of(context).textTheme.bodyMedium),
       subtitle: Text(
         subtitle,

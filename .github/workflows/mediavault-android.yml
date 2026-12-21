@@ -46,10 +46,10 @@ jobs:
       - name: Prepare APK artifacts & verify both under 30 MB
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.0.1.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.0.1-armv7.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.0.2.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.0.2-armv7.apk
           ls -lh dist/
-          for f in dist/MediaVault-v3.0.1.apk dist/MediaVault-v3.0.1-armv7.apk; do
+          for f in dist/MediaVault-v3.0.2.apk dist/MediaVault-v3.0.2-armv7.apk; do
             SIZE=$(stat -c%s "$f")
             echo "$f bytes: $SIZE"
             if [ "$SIZE" -ge 31457280 ]; then
@@ -61,25 +61,29 @@ jobs:
       - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v3.0.1-apks
+          name: MediaVault-v3.0.2-apks
           path: MediaVault/mobile/dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mediavault-v3.0.1
-          name: MediaVault Android v3.0.1 (Long & Music Videos Fixed + Under 30 MB)
+          tag_name: mediavault-v3.0.2
+          name: MediaVault Android v3.0.2 (Smooth Compact UI + Bug Fixes + Under 30 MB)
           body: |
-            ## MediaVault Android v3.0.1 — Long Videos & Music Videos Fixed (Under 30 MB!)
+            ## MediaVault Android v3.0.2 — Smoother, More Compact & Bug Fixes (Under 30 MB!)
             Pick the APK matching your phone (**100% standalone — no PC or server required**):
-            - **`MediaVault-v3.0.1.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones.
-            - **`MediaVault-v3.0.1-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones.
+            - **`MediaVault-v3.0.2.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones.
+            - **`MediaVault-v3.0.2-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones.
 
-            ### What's Fixed in v3.0.1
-            - **Fixed YouTube long videos & music videos (`HTTP 403`):** Upgraded to InnerTube **`IOS_PRODUCER`** with cached **`visitorData`** + live EOF reachability verification (`IOS_PRODUCER` → `VISIONOS` → `IOS` → `ANDROID_VR`) so videos past 60 seconds download completely from start to finish.
-            - **Fixed mid-stream drops (`Connection closed while receiving data`):** Downloads YouTube `googlevideo.com` streams in **2 MB chunks** with up to 4 automatic retries per chunk directly to disk (zero RAM bloat, no lost progress!).
-            - **Cleaner error messages:** Replaces raw `DioException [bad response]` messages with clear, friendly status messages.
-            - **Includes all v3.0.0 improvements:** Under 30 MB split-ABI APKs, native hardware `MediaMuxer`, YouTube Community Post images (`=s0`), Instagram (no login), X/Twitter, Facebook, TikTok, and custom Save Folders.
+            ### What's Improved & Fixed in v3.0.2
+            - **Smoother 60/120fps scrolling & playback:** Added in-memory Vault caching (instant 0ms search & filtering), removed synchronous `existsSync()` disk checks during grid/carousel scrolling, replaced full-screen video playback rebuilds with scoped `ValueListenableBuilder`, cached `ThemeData`, and added smooth eased progress bar animations.
+            - **More compact, cleaner layout:** Tighter navigation bar (`58px`), headers, cards, filter pills, settings rows, collapsible tags/notes inside the download sheet, and compact inline **Open / Save / Retry** buttons on queue cards.
+            - **Bug fixes:**
+              - **Images filter now includes Carousels** (multi-image Instagram, YouTube Community Posts, X tweets, and TikTok slideshows).
+              - **Added 1-tap `Retry` button** on failed downloads (automatically re-inspects fresh stream URLs).
+              - **Added `Open` button** on completed queue cards to jump straight to offline playback.
+              - **Eliminated keystroke rebuilds** in URL ingest and search bars + updated Batch Download audio chip to `Audio HQ`.
+            - **Includes all v3.0.1 fixes:** YouTube long & music videos (`IOS_PRODUCER` + `visitorData` + 2 MB chunked retries), Community Post images (`=s0`), Instagram (no login), X/Twitter, Facebook, TikTok, and custom Save Folders.
           files: |
-            MediaVault/mobile/dist/MediaVault-v3.0.1.apk
-            MediaVault/mobile/dist/MediaVault-v3.0.1-armv7.apk
+            MediaVault/mobile/dist/MediaVault-v3.0.2.apk
+            MediaVault/mobile/dist/MediaVault-v3.0.2-armv7.apk

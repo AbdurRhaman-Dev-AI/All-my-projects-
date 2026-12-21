@@ -39,6 +39,7 @@ class _InspectSheetState extends State<InspectSheet> {
   late String _selectedFormat;
   String? _folderLabel;
   bool _downloadSubtitles = false;
+  bool _showMetaFields = false;
   bool _submitting = false;
   final TextEditingController _tagsController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
@@ -136,9 +137,9 @@ class _InspectSheetState extends State<InspectSheet> {
         widget.result.formats.where((f) => f.kind == 'image').toList();
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.78,
-      minChildSize: 0.5,
-      maxChildSize: 0.94,
+      initialChildSize: 0.68,
+      minChildSize: 0.45,
+      maxChildSize: 0.92,
       expand: false,
       builder: (context, scrollController) {
         return Column(
@@ -146,43 +147,44 @@ class _InspectSheetState extends State<InspectSheet> {
             Expanded(
               child: ListView(
                 controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
                 children: [
-                  // Preview Header
+                  // Compact Preview Header
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(11),
                         child: SizedBox(
-                          width: 82,
-                          height: 102,
+                          width: 66,
+                          height: 82,
                           child: widget.result.thumbnailUrl != null
                               ? CachedNetworkImage(
                                   imageUrl: widget.result.thumbnailUrl!,
+                                  memCacheWidth: 220,
                                   httpHeaders: const {
                                     'Referrer-Policy': 'no-referrer'
                                   },
                                   fit: BoxFit.cover,
                                   errorWidget: (_, __, ___) => Container(
                                     color: scheme.surfaceContainerHigh,
-                                    child: const Icon(Icons.movie_rounded),
+                                    child: const Icon(Icons.movie_rounded, size: 22),
                                   ),
                                 )
                               : Container(
                                   color: scheme.surfaceContainerHigh,
-                                  child: const Icon(Icons.movie_rounded),
+                                  child: const Icon(Icons.movie_rounded, size: 22),
                                 ),
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
+                              spacing: 5,
+                              runSpacing: 4,
                               children: [
                                 PlatformChip(
                                   platform: widget.result.platform,
@@ -190,33 +192,33 @@ class _InspectSheetState extends State<InspectSheet> {
                                 ),
                                 if (widget.result.duration != null)
                                   StatusPill(
-                                    label:
-                                        formatDuration(widget.result.duration),
+                                    label: formatDuration(widget.result.duration),
                                     uppercase: false,
                                   ),
                                 if (widget.result.itemCount > 1)
                                   StatusPill(
-                                    label:
-                                        '${widget.result.itemCount} items',
+                                    label: '${widget.result.itemCount} items',
                                     color: AppColors.primary,
                                     uppercase: false,
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 5),
                             Text(
                               widget.result.caption,
-                              maxLines: 3,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
+                              style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
-                                height: 1.3,
+                                height: 1.25,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 3),
                             Text(
                               widget.result.creator,
-                              style: theme.textTheme.bodySmall?.copyWith(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -228,15 +230,15 @@ class _InspectSheetState extends State<InspectSheet> {
                   ),
 
                   if (widget.result.existingMediaId != null) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                        horizontal: 10,
+                        vertical: 7,
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.warning.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(11),
                         border: Border.all(
                           color: AppColors.warning.withValues(alpha: 0.4),
                         ),
@@ -245,13 +247,13 @@ class _InspectSheetState extends State<InspectSheet> {
                         children: [
                           const Icon(
                             Icons.info_outline_rounded,
-                            size: 18,
+                            size: 16,
                             color: AppColors.warning,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              'This link is already saved in your Vault.',
+                              'Already saved in your Vault.',
                               style: theme.textTheme.bodySmall,
                             ),
                           ),
@@ -261,12 +263,12 @@ class _InspectSheetState extends State<InspectSheet> {
                   ],
 
                   if (videoFormats.isNotEmpty) ...[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
                     const _SectionLabel(
                       icon: Icons.videocam_outlined,
                       text: 'Video Quality',
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     for (final fmt in videoFormats) ...[
                       _FormatRow(
                         option: fmt,
@@ -275,17 +277,17 @@ class _InspectSheetState extends State<InspectSheet> {
                         onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                     ],
                   ],
 
                   if (audioFormats.isNotEmpty) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     const _SectionLabel(
                       icon: Icons.music_note_outlined,
                       text: 'Audio Only',
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     for (final fmt in audioFormats) ...[
                       _FormatRow(
                         option: fmt,
@@ -294,17 +296,17 @@ class _InspectSheetState extends State<InspectSheet> {
                         onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                     ],
                   ],
 
                   if (imageFormats.isNotEmpty) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     const _SectionLabel(
                       icon: Icons.collections_outlined,
                       text: 'Images / Carousel',
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     for (final fmt in imageFormats) ...[
                       _FormatRow(
                         option: fmt,
@@ -313,81 +315,112 @@ class _InspectSheetState extends State<InspectSheet> {
                         onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                     ],
                   ],
 
                   if (widget.result.mediaType == 'video' &&
                       widget.result.subtitlesAvailable) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     SwitchListTile(
                       value: _downloadSubtitles,
                       onChanged: (v) => setState(() => _downloadSubtitles = v),
                       contentPadding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
                       title: const Text('Include subtitles (.srt / .vtt)'),
-                      subtitle: const Text('Subtitles detected for this video'),
                     ),
                   ],
 
-                  const SizedBox(height: 12),
-                  const _SectionLabel(
-                    icon: Icons.label_outline_rounded,
-                    text: 'Tags & Note (Optional)',
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _tagsController,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _addTag(),
-                          decoration: const InputDecoration(
-                            hintText: 'Add tag (e.g. music, 4k)',
-                            isDense: true,
-                          ),
-                        ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ActionChip(
+                      avatar: Icon(
+                        _showMetaFields
+                            ? Icons.expand_less_rounded
+                            : Icons.label_outline_rounded,
+                        size: 16,
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        onPressed: _addTag,
-                        icon: const Icon(Icons.add_rounded),
+                      label: Text(
+                        _showMetaFields
+                            ? 'Hide tags & note'
+                            : (_tags.isEmpty
+                                ? 'Add tags or note'
+                                : '${_tags.length} tag${_tags.length == 1 ? '' : 's'}'),
                       ),
-                    ],
+                      onPressed: () =>
+                          setState(() => _showMetaFields = !_showMetaFields),
+                    ),
                   ),
-                  if (_tags.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: _tags
-                          .map(
-                            (tag) => InputChip(
-                              label: Text('#$tag'),
-                              onDeleted: () =>
-                                  setState(() => _tags.remove(tag)),
+
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: !_showMetaFields
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _tagsController,
+                                        textInputAction: TextInputAction.done,
+                                        onSubmitted: (_) => _addTag(),
+                                        decoration: const InputDecoration(
+                                          hintText: 'Add tag (e.g. music, 4k)',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    IconButton.filledTonal(
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: _addTag,
+                                      icon: const Icon(Icons.add_rounded, size: 18),
+                                    ),
+                                  ],
+                                ),
+                                if (_tags.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 5,
+                                    runSpacing: 5,
+                                    children: _tags
+                                        .map(
+                                          (tag) => InputChip(
+                                            label: Text('#$tag'),
+                                            onDeleted: () => setState(
+                                              () => _tags.remove(tag),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _notesController,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Optional note...',
+                                  ),
+                                ),
+                              ],
                             ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _notesController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      hintText: 'Optional note...',
-                    ),
+                          ),
                   ),
                 ],
               ),
             ),
 
-            // Sticky bottom action bar with Save Location picker
+            // Compact sticky bottom bar
             SafeArea(
               top: false,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
                 decoration: BoxDecoration(
                   color: scheme.surface,
                   border: Border(top: BorderSide(color: scheme.outlineVariant)),
@@ -400,29 +433,26 @@ class _InspectSheetState extends State<InspectSheet> {
                         children: [
                           Icon(
                             Icons.folder_outlined,
-                            size: 16,
+                            size: 14,
                             color: scheme.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 5),
                           Expanded(
                             child: Text(
-                              'Save to: ${_folderLabel ?? "Downloads/MediaVault"}',
+                              'Save: ${_folderLabel ?? "Downloads/MediaVault"}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTheme.monoStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
                           ),
                           TextButton(
                             onPressed: () async {
-                              final fmt = widget.result.formats
-                                  .where((f) => f.id == _selectedFormat)
-                                  .firstOrNull;
-                              final kind = fmt?.kind ?? widget.result.mediaType;
-                              final updated =
-                                  await widget.onChangeFolder!(kind);
+                              final updated = await widget.onChangeFolder!(
+                                _selectedKind(_selectedFormat),
+                              );
                               if (updated != null && mounted) {
                                 setState(() => _folderLabel = updated);
                               }
@@ -430,13 +460,16 @@ class _InspectSheetState extends State<InspectSheet> {
                             style: TextButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
+                                  const EdgeInsets.symmetric(horizontal: 8),
                             ),
-                            child: const Text('Change'),
+                            child: const Text(
+                              'Change',
+                              style: TextStyle(fontSize: 12),
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                     ],
                     SizedBox(
                       width: double.infinity,
@@ -446,14 +479,14 @@ class _InspectSheetState extends State<InspectSheet> {
                             : () => _confirm(_selectedFormat),
                         icon: _submitting
                             ? const SizedBox(
-                                width: 16,
-                                height: 16,
+                                width: 15,
+                                height: 15,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.download_rounded, size: 19),
+                            : const Icon(Icons.download_rounded, size: 17),
                         label: Text(
                           _submitting
                               ? 'Queueing...'
@@ -483,12 +516,13 @@ class _SectionLabel extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 15, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 6),
+        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 5),
         Text(
           text.toUpperCase(),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                letterSpacing: 0.7,
+                fontSize: 10.5,
+                letterSpacing: 0.6,
                 fontWeight: FontWeight.w600,
                 color: scheme.onSurfaceVariant,
               ),
@@ -526,17 +560,18 @@ class _FormatRow extends StatelessWidget {
 
     return InkWell(
       onTap: onSelect,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: selected
               ? AppColors.primary.withValues(alpha: 0.14)
-              : scheme.surfaceContainerHigh.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(14),
+              : scheme.surfaceContainerHigh.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? AppColors.primary : scheme.outlineVariant,
-            width: selected ? 1.2 : 0.9,
+            width: selected ? 1.15 : 0.8,
           ),
         ),
         child: Row(
@@ -545,7 +580,7 @@ class _FormatRow extends StatelessWidget {
               label: kindLabel,
               color: AppColors.primary,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 9),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,13 +591,14 @@ class _FormatRow extends StatelessWidget {
                         child: Text(
                           option.label,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
                         ),
                       ),
                       if (option.badgeTag != null) ...[
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         Text(
                           option.badgeTag!,
                           style: AppTheme.monoStyle(
@@ -577,7 +613,7 @@ class _FormatRow extends StatelessWidget {
                   Text(
                     option.estimatedSizeLabel ?? 'Auto size',
                     style: AppTheme.monoStyle(
-                      fontSize: 10,
+                      fontSize: 9.5,
                       color: scheme.outline,
                     ),
                   ),
@@ -586,13 +622,14 @@ class _FormatRow extends StatelessWidget {
             ),
             IconButton.filledTonal(
               onPressed: submitting ? null : onQuickDownload,
+              visualDensity: VisualDensity.compact,
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.success.withValues(alpha: 0.16),
                 foregroundColor: AppColors.success,
-                minimumSize: const Size(36, 36),
+                minimumSize: const Size(32, 32),
               ),
               tooltip: 'Download now',
-              icon: const Icon(Icons.download_rounded, size: 18),
+              icon: const Icon(Icons.download_rounded, size: 16),
             ),
           ],
         ),

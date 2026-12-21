@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../data/models/queue_job.dart';
 import '../../shared/widgets/empty_state.dart';
-import '../../state/library_provider.dart';
 import '../../state/queue_provider.dart';
 import '../../state/settings_provider.dart';
+import '../vault/media_detail_screen.dart';
 import 'widgets/batch_download_sheet.dart';
 import 'widgets/queue_job_card.dart';
 
@@ -36,6 +36,21 @@ class QueueScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _openJobMedia(
+    BuildContext context,
+    WidgetRef ref,
+    QueueJob job,
+  ) async {
+    final mediaId = job.mediaId;
+    if (mediaId == null) return;
+    final all = await ref.read(localVaultRepositoryProvider).loadAll();
+    final item = all.where((x) => x.id == mediaId).firstOrNull;
+    if (item == null || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => MediaDetailScreen(item: item)),
+    );
+  }
+
   Future<void> _exportJob(
     BuildContext context,
     WidgetRef ref,
@@ -45,8 +60,8 @@ class QueueScreen extends ConsumerWidget {
     if (mediaId == null) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final items = ref.read(libraryProvider).items;
-      final item = items.where((x) => x.id == mediaId).firstOrNull;
+      final all = await ref.read(localVaultRepositoryProvider).loadAll();
+      final item = all.where((x) => x.id == mediaId).firstOrNull;
       if (item == null) {
         messenger.showSnackBar(
           const SnackBar(content: Text('Item not found in Vault.')),
@@ -86,7 +101,7 @@ class QueueScreen extends ConsumerWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
             child: Row(
               children: [
                 Expanded(
@@ -95,15 +110,15 @@ class QueueScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Queue',
-                        style: theme.textTheme.titleLarge?.copyWith(
+                        style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
+                          letterSpacing: -0.4,
                         ),
                       ),
                       Text(
                         '${queue.activeCount} active · ${queue.jobs.length} total',
                         style: AppTheme.monoStyle(
-                          fontSize: 10.5,
+                          fontSize: 10,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -112,15 +127,19 @@ class QueueScreen extends ConsumerWidget {
                 ),
                 TextButton.icon(
                   onPressed: () => _openBatch(context, ref),
-                  icon: const Icon(Icons.layers_rounded, size: 17),
-                  label: const Text('Batch'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.layers_rounded, size: 16),
+                  label: const Text('Batch', style: TextStyle(fontSize: 12.5)),
                 ),
                 if (queue.hasDone)
                   IconButton(
                     onPressed: () =>
                         ref.read(queueProvider.notifier).clearCompleted(),
+                    visualDensity: VisualDensity.compact,
                     tooltip: 'Clear completed',
-                    icon: const Icon(Icons.cleaning_services_rounded, size: 19),
+                    icon: const Icon(Icons.cleaning_services_rounded, size: 18),
                   ),
               ],
             ),
@@ -136,9 +155,9 @@ class QueueScreen extends ConsumerWidget {
                     onAction: () => _openBatch(context, ref),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
                     itemCount: queue.jobs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final job = queue.jobs[index];
                       return QueueJobCard(
@@ -147,6 +166,14 @@ class QueueScreen extends ConsumerWidget {
                             ? () => ref
                                 .read(queueProvider.notifier)
                                 .cancel(job.jobId)
+                            : null,
+                        onRetry: job.status == QueueStatus.failed
+                            ? () => ref
+                                .read(queueProvider.notifier)
+                                .retry(job.jobId)
+                            : null,
+                        onOpen: job.status == QueueStatus.completed
+                            ? () => _openJobMedia(context, ref, job)
                             : null,
                         onSaveToPhone: job.status == QueueStatus.completed
                             ? () => _exportJob(context, ref, job)

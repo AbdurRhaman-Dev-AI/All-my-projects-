@@ -1,4 +1,4 @@
-# MediaVault Android v3.0.1 (Ultra-Light Native Open-Source)
+# MediaVault Android v3.0.2 (Ultra-Light Native Open-Source)
 
 A **100% standalone, free, open-source** Material 3 Flutter Android app powered by **pure-Dart native extractors** and Android's built-in hardware **`MediaMuxer`** — **under 30 MB** and works on both `arm64-v8a` and `armeabi-v7a` Android devices.
 
@@ -14,7 +14,7 @@ A **100% standalone, free, open-source** Material 3 Flutter Android app powered 
 - **Android Share Sheet & Offline Vault:** Share any link directly into **MediaVault**.
 
 ## Download APK
-- **GitHub Releases:** https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.0.1
+- **GitHub Releases:** https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.0.2
 
 ## Build from Source
 ```bash

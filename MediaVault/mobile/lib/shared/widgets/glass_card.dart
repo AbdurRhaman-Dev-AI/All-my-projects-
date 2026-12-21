@@ -5,8 +5,8 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
-    this.borderRadius = 18,
+    this.padding = const EdgeInsets.all(12),
+    this.borderRadius = 14,
     this.color,
     this.borderColor,
     this.onTap,

@@ -29,7 +29,6 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
     final text = data?.text?.trim() ?? '';
     if (text.isEmpty) return;
     _controller.text = text;
-    if (mounted) setState(() {});
     widget.onInspect(text);
   }
 
@@ -45,7 +44,7 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
     final scheme = Theme.of(context).colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(999),
@@ -54,10 +53,10 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
       child: Row(
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 10, right: 6),
+            padding: const EdgeInsets.only(left: 9, right: 4),
             child: Icon(
               Icons.link_rounded,
-              size: 20,
+              size: 18,
               color: scheme.onSurfaceVariant,
             ),
           ),
@@ -66,7 +65,6 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
               controller: _controller,
               keyboardType: TextInputType.url,
               textInputAction: TextInputAction.go,
-              onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
               decoration: const InputDecoration(
                 hintText: 'Paste YouTube, IG, X, FB, or TikTok link...',
@@ -75,56 +73,58 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 contentPadding:
-                    EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                    EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 isDense: true,
               ),
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13),
             ),
           ),
-          if (_controller.text.isEmpty)
-            IconButton(
-              onPressed: widget.isInspecting ? null : _pasteAndInspect,
-              tooltip: 'Paste & inspect',
-              style: IconButton.styleFrom(minimumSize: const Size(36, 36)),
-              icon: Icon(
-                Icons.content_paste_rounded,
-                size: 19,
-                color: scheme.onSurfaceVariant,
-              ),
-            )
-          else
-            IconButton(
-              onPressed: widget.isInspecting
-                  ? null
-                  : () {
-                      _controller.clear();
-                      setState(() {});
-                    },
-              tooltip: 'Clear',
-              style: IconButton.styleFrom(minimumSize: const Size(36, 36)),
-              icon: Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (_, value, __) {
+              if (value.text.isEmpty) {
+                return IconButton(
+                  onPressed: widget.isInspecting ? null : _pasteAndInspect,
+                  tooltip: 'Paste & inspect',
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(minimumSize: const Size(32, 32)),
+                  icon: Icon(
+                    Icons.content_paste_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                );
+              }
+              return IconButton(
+                onPressed: widget.isInspecting ? null : () => _controller.clear(),
+                tooltip: 'Clear',
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(minimumSize: const Size(32, 32)),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 17,
+                  color: scheme.onSurfaceVariant,
+                ),
+              );
+            },
+          ),
           const SizedBox(width: 2),
           FilledButton(
             onPressed: widget.isInspecting ? null : _submit,
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              minimumSize: const Size(0, 34),
             ),
             child: widget.isInspecting
                 ? const SizedBox(
-                    width: 16,
-                    height: 16,
+                    width: 14,
+                    height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.arrow_forward_rounded, size: 18),
+                : const Icon(Icons.arrow_forward_rounded, size: 17),
           ),
         ],
       ),

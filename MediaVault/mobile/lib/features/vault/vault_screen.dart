@@ -42,9 +42,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
   }
 
   void _onSearchChanged(String value) {
-    setState(() {});
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 120), () {
       ref.read(libraryProvider.notifier).setSearchQuery(value);
     });
   }
@@ -53,9 +52,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final res = await ref.read(inspectorProvider.notifier).inspect(rawUrl);
     if (!mounted || res == null) return;
 
-    final settings = ref.read(settingsProvider);
-    final defaultFormat = settings.defaultFormat;
-
+    final defaultFormat = ref.read(settingsProvider).defaultFormat;
     final queued = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -107,12 +104,13 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final scheme = theme.colorScheme;
     final library = ref.watch(libraryProvider);
     final inspector = ref.watch(inspectorProvider);
-    final settings = ref.watch(settingsProvider);
+    final engineStatus =
+        ref.watch(settingsProvider.select((s) => s.engineStatus));
 
     final width = MediaQuery.sizeOf(context).width;
-    final crossAxisCount = width >= 720 ? 3 : 2;
+    final crossAxisCount = width >= 600 ? 3 : 2;
 
-    final (dotColor, statusText) = switch (settings.engineStatus) {
+    final (dotColor, statusText) = switch (engineStatus) {
       EngineStatus.ready => (AppColors.success, 'Ready'),
       EngineStatus.error => (AppColors.danger, 'Error'),
     };
@@ -120,7 +118,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        onRefresh: () => ref.read(libraryProvider.notifier).refresh(),
+        onRefresh: () =>
+            ref.read(libraryProvider.notifier).refresh(forceReload: true),
         color: AppColors.primary,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -128,34 +127,34 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             // Compact Header
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(9),
                       child: Image.asset(
                         'assets/icon/app_icon.png',
-                        width: 38,
-                        height: 38,
+                        width: 34,
+                        height: 34,
                         fit: BoxFit.cover,
                       ),
                     ),
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'MediaVault',
-                            style: theme.textTheme.titleLarge?.copyWith(
+                            style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
+                              letterSpacing: -0.4,
                             ),
                           ),
                           Text(
                             '${library.stats.totalItems} items · ${formatBytes(library.stats.totalSizeBytes)}',
                             style: AppTheme.monoStyle(
-                              fontSize: 10.5,
+                              fontSize: 10,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
@@ -167,25 +166,25 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       borderRadius: BorderRadius.circular(999),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 8,
+                          vertical: 5,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 8,
-                              height: 8,
+                              width: 7,
+                              height: 7,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: dotColor,
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Text(
                               statusText,
                               style: AppTheme.monoStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
@@ -198,10 +197,10 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               ),
             ),
 
-            // Minimal URL Ingest Bar
+            // Compact URL Ingest Bar
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: UrlIngestBar(
                   isInspecting: inspector.isInspecting,
                   onInspect: _handleInspect,
@@ -213,15 +212,15 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             if (inspector.error != null)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                      horizontal: 10,
+                      vertical: 7,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.danger.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: AppColors.danger.withValues(alpha: 0.35),
                       ),
@@ -230,21 +229,28 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       children: [
                         const Icon(
                           Icons.error_outline_rounded,
-                          size: 18,
+                          size: 16,
                           color: AppColors.danger,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 7),
                         Expanded(
                           child: Text(
                             inspector.error!,
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                            ),
                           ),
                         ),
                         IconButton(
                           onPressed: () =>
                               ref.read(inspectorProvider.notifier).clearError(),
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.close_rounded, size: 16),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          icon: const Icon(Icons.close_rounded, size: 15),
                         ),
                       ],
                     ),
@@ -252,41 +258,52 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 ),
               ),
 
-            // Search
+            // Compact Search (no full-screen rebuild per keystroke)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                 child: TextField(
                   controller: _searchController,
                   onChanged: _onSearchChanged,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
                   decoration: InputDecoration(
                     hintText: 'Search captions, @creator, #tags...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    isDense: true,
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              ref
-                                  .read(libraryProvider.notifier)
-                                  .setSearchQuery('');
-                              setState(() {});
-                            },
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          )
-                        : null,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 34,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (_, value, __) => value.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                ref
+                                    .read(libraryProvider.notifier)
+                                    .setSearchQuery('');
+                              },
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                            ),
+                    ),
                   ),
                 ),
               ),
             ),
 
-            // Filter Chips (horizontal scroll, generous spacing so labels never clip)
+            // Compact Filter Pills
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 46,
+                height: 36,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: [
                     _FilterPill(
                       label: 'All',
@@ -301,7 +318,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                             .setPlatformFilter('all');
                       },
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _FilterPill(
                       label: 'Videos',
                       selected: library.mediaTypeFilter == 'video',
@@ -313,7 +330,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                                 : 'video',
                           ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _FilterPill(
                       label: 'Audio',
                       selected: library.mediaTypeFilter == 'audio',
@@ -325,7 +342,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                                 : 'audio',
                           ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _FilterPill(
                       label: 'Images',
                       selected: library.mediaTypeFilter == 'image',
@@ -338,7 +355,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                           ),
                     ),
                     for (final p in library.stats.platforms) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       _FilterPill(
                         label:
                             '${resolvePlatformMeta(p.platform, siteName: p.siteName).label} (${p.count})',
@@ -362,7 +379,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
                 ),
               )
             else if (library.items.isEmpty)
@@ -372,18 +389,18 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   icon: Icons.cloud_download_outlined,
                   title: 'Your Vault is empty',
                   subtitle:
-                      'Paste any YouTube, Instagram, TikTok, Facebook, or X link above — or share directly from those apps. Everything runs directly on your phone.',
+                      'Paste any YouTube, Instagram, TikTok, Facebook, or X link above — or share directly from those apps.',
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: 0.80,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -431,8 +448,8 @@ class _FilterPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected
@@ -441,14 +458,15 @@ class _FilterPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected ? AppColors.primary : scheme.outlineVariant,
-              width: selected ? 1.2 : 0.9,
+              width: selected ? 1.1 : 0.8,
             ),
           ),
           child: Text(
             label,
             maxLines: 1,
             softWrap: false,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 11.5,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: selected
                       ? (isDark ? AppColors.secondary : AppColors.primary)

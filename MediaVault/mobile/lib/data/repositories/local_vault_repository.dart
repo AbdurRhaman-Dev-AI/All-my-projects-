@@ -8,9 +8,11 @@ import '../../core/platform/android_bridge.dart';
 import '../../core/utils/formatters.dart';
 import '../models/media_item.dart';
 
-/// On-device JSON + file-system Vault repository (zero server required).
+/// On-device JSON + file-system Vault repository with an in-memory cache
+/// so filtering, searching, and tab switching are instantaneous (zero disk jank).
 class LocalVaultRepository {
   Directory? _rootDir;
+  List<MediaItem>? _cache;
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 12),
@@ -64,25 +66,37 @@ class LocalVaultRepository {
     return true;
   }
 
-  Future<List<MediaItem>> loadAll() async {
+  Future<List<MediaItem>> loadAll({bool forceReload = false}) async {
+    if (!forceReload && _cache != null) {
+      return List<MediaItem>.unmodifiable(_cache!);
+    }
     final file = await _indexFile();
-    if (!await file.exists()) return [];
+    if (!await file.exists()) {
+      _cache = [];
+      return const [];
+    }
     try {
       final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return [];
+      if (raw.trim().isEmpty) {
+        _cache = [];
+        return const [];
+      }
       final decoded = jsonDecode(raw) as List<dynamic>;
       final items = decoded
           .whereType<Map<String, dynamic>>()
           .map(MediaItem.fromJson)
           .toList();
       items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return items;
+      _cache = items;
+      return List<MediaItem>.unmodifiable(items);
     } catch (_) {
-      return [];
+      _cache = [];
+      return const [];
     }
   }
 
   Future<void> _saveAll(List<MediaItem> items) async {
+    _cache = List<MediaItem>.from(items);
     final file = await _indexFile();
     final payload = jsonEncode(items.map((e) => e.toJson()).toList());
     await file.writeAsString(payload, flush: true);
@@ -97,17 +111,25 @@ class LocalVaultRepository {
     return null;
   }
 
-  Future<List<MediaItem>> query({
+  List<MediaItem> filterItems(
+    List<MediaItem> source, {
     String? query,
     String? platform,
     String? mediaType,
-  }) async {
-    var items = await loadAll();
+  }) {
+    var items = source;
     if (platform != null && platform != 'all') {
       items = items.where((i) => i.platform == platform).toList();
     }
     if (mediaType != null && mediaType != 'all') {
-      items = items.where((i) => i.mediaType == mediaType).toList();
+      if (mediaType == 'image') {
+        // Include carousels (multi-image IG, YT posts, X tweets, TikTok slideshows)
+        items = items
+            .where((i) => i.mediaType == 'image' || i.mediaType == 'carousel')
+            .toList();
+      } else {
+        items = items.where((i) => i.mediaType == mediaType).toList();
+      }
     }
     if (query != null && query.trim().isNotEmpty) {
       final needle = query.trim().toLowerCase();
@@ -123,8 +145,7 @@ class LocalVaultRepository {
     return items;
   }
 
-  Future<LibraryStats> getStats() async {
-    final items = await loadAll();
+  LibraryStats computeStats(List<MediaItem> items) {
     int totalSize = 0;
     final counts = <String, PlatformFilterInfo>{};
 
@@ -159,7 +180,7 @@ class LocalVaultRepository {
   }
 
   Future<void> saveItem(MediaItem item) async {
-    final items = await loadAll();
+    final items = List<MediaItem>.from(await loadAll());
     items.removeWhere((x) => x.id == item.id);
     items.insert(0, item);
     await _saveAll(items);
@@ -170,7 +191,7 @@ class LocalVaultRepository {
     required List<String> tags,
     required String notes,
   }) async {
-    final items = await loadAll();
+    final items = List<MediaItem>.from(await loadAll());
     final idx = items.indexWhere((x) => x.id == mediaId);
     if (idx < 0) throw StateError('Item not found.');
     final updated = items[idx].copyWith(
@@ -183,7 +204,7 @@ class LocalVaultRepository {
   }
 
   Future<void> deleteItem(String mediaId) async {
-    final items = await loadAll();
+    final items = List<MediaItem>.from(await loadAll());
     final targetIdx = items.indexWhere((x) => x.id == mediaId);
     if (targetIdx < 0) return;
     final item = items.removeAt(targetIdx);

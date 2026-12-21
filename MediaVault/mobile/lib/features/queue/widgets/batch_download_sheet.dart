@@ -30,7 +30,7 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
     ('best_mp4', 'Best MP4'),
     ('mp4_1080p', '1080p'),
     ('mp4_720p', '720p'),
-    ('audio_mp3_320', 'MP3 320k'),
+    ('audio_m4a_hq', 'Audio HQ'),
     ('original_images', 'Images'),
   ];
 
@@ -39,7 +39,9 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
     super.initState();
     _formatId = _formats.any((f) => f.$1 == widget.defaultFormat)
         ? widget.defaultFormat
-        : 'best_mp4';
+        : (widget.defaultFormat.startsWith('audio_')
+            ? 'audio_m4a_hq'
+            : 'best_mp4');
   }
 
   @override
@@ -89,29 +91,29 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 2, 16, 16 + bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Batch Download',
-            style: theme.textTheme.titleLarge?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             'Paste one link per line to queue them all at once.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           TextField(
             controller: _urlsController,
-            maxLines: 5,
-            minLines: 4,
+            maxLines: 4,
+            minLines: 3,
             keyboardType: TextInputType.multiline,
             decoration: InputDecoration(
               hintText: 'https://youtube.com/watch?v=...\nhttps://instagram.com/reel/...',

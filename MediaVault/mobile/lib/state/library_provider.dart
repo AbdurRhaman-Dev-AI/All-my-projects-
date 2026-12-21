@@ -45,30 +45,38 @@ class LibraryState {
 }
 
 class LibraryNotifier extends Notifier<LibraryState> {
+  List<MediaItem> _allItems = const [];
+
   @override
   LibraryState build() {
-    Future.microtask(refresh);
+    Future.microtask(() => refresh(forceReload: true));
     return const LibraryState(isLoading: true);
   }
 
-  Future<void> refresh() async {
+  void _applyFilters() {
     final repo = ref.read(localVaultRepositoryProvider);
-    state = state.copyWith(isLoading: true, clearError: true);
+    final filtered = repo.filterItems(
+      _allItems,
+      query: state.searchQuery,
+      platform: state.platformFilter,
+      mediaType: state.mediaTypeFilter,
+    );
+    state = state.copyWith(
+      items: filtered,
+      stats: repo.computeStats(_allItems),
+      isLoading: false,
+      clearError: true,
+    );
+  }
+
+  Future<void> refresh({bool forceReload = false}) async {
+    final repo = ref.read(localVaultRepositoryProvider);
+    if (_allItems.isEmpty) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
     try {
-      final results = await Future.wait([
-        repo.query(
-          query: state.searchQuery,
-          platform: state.platformFilter,
-          mediaType: state.mediaTypeFilter,
-        ),
-        repo.getStats(),
-      ]);
-      state = state.copyWith(
-        items: results[0] as List<MediaItem>,
-        stats: results[1] as LibraryStats,
-        isLoading: false,
-        clearError: true,
-      );
+      _allItems = await repo.loadAll(forceReload: forceReload);
+      _applyFilters();
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -77,22 +85,22 @@ class LibraryNotifier extends Notifier<LibraryState> {
     }
   }
 
-  Future<void> setSearchQuery(String query) async {
+  void setSearchQuery(String query) {
     if (query == state.searchQuery) return;
     state = state.copyWith(searchQuery: query);
-    await refresh();
+    _applyFilters();
   }
 
-  Future<void> setPlatformFilter(String platform) async {
+  void setPlatformFilter(String platform) {
     if (platform == state.platformFilter) return;
     state = state.copyWith(platformFilter: platform);
-    await refresh();
+    _applyFilters();
   }
 
-  Future<void> setMediaTypeFilter(String mediaType) async {
+  void setMediaTypeFilter(String mediaType) {
     if (mediaType == state.mediaTypeFilter) return;
     state = state.copyWith(mediaTypeFilter: mediaType);
-    await refresh();
+    _applyFilters();
   }
 
   Future<MediaItem> updateItem(
@@ -102,18 +110,18 @@ class LibraryNotifier extends Notifier<LibraryState> {
   }) async {
     final repo = ref.read(localVaultRepositoryProvider);
     final updated = await repo.updateItem(mediaId, tags: tags, notes: notes);
-    state = state.copyWith(
-      items: [
-        for (final item in state.items) item.id == mediaId ? updated : item,
-      ],
-    );
+    _allItems = [
+      for (final item in _allItems) item.id == mediaId ? updated : item,
+    ];
+    _applyFilters();
     return updated;
   }
 
   Future<void> deleteItem(String mediaId) async {
     final repo = ref.read(localVaultRepositoryProvider);
     await repo.deleteItem(mediaId);
-    await refresh();
+    _allItems = _allItems.where((i) => i.id != mediaId).toList();
+    _applyFilters();
   }
 }
 

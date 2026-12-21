@@ -99,6 +99,7 @@ abstract final class AppTheme {
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: bg,
+      splashFactory: InkRipple.splashFactory,
       textTheme: baseTextTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: bg,
@@ -106,9 +107,10 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: baseTextTheme.titleLarge?.copyWith(
+        toolbarHeight: 50,
+        titleTextStyle: baseTextTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.4,
+          letterSpacing: -0.3,
           color: text,
         ),
       ),
@@ -117,28 +119,29 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
+        isDense: true,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.3),
         ),
-        hintStyle: baseTextTheme.bodyMedium?.copyWith(
+        hintStyle: baseTextTheme.bodySmall?.copyWith(
           color: isDark ? AppColors.darkTextSubtle : AppColors.lightTextSubtle,
         ),
       ),
@@ -155,26 +158,28 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w600,
           color: isDark ? AppColors.secondary : AppColors.primary,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
         showCheckmark: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark ? const Color(0xFF08070B) : AppColors.lightSurface,
+        backgroundColor:
+            isDark ? const Color(0xFF08070B) : AppColors.lightSurface,
         elevation: 0,
-        height: 68,
+        height: 58,
         indicatorColor: AppColors.primary.withValues(alpha: isDark ? 0.24 : 0.16),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            size: 22,
+            size: 20,
             color: selected ? AppColors.primary : textMuted,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return baseTextTheme.labelSmall?.copyWith(
+            fontSize: 11,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? AppColors.primary : textMuted,
           );
@@ -187,7 +192,7 @@ abstract final class AppTheme {
         dragHandleColor:
             isDark ? const Color(0xFF3E384D) : const Color(0xFFC9C1D6),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -195,9 +200,11 @@ abstract final class AppTheme {
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           shape: const StadiumBorder(),
           textStyle: baseTextTheme.labelLarge?.copyWith(
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -206,7 +213,8 @@ abstract final class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: text,
           side: BorderSide(color: border),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           shape: const StadiumBorder(),
         ),
       ),
