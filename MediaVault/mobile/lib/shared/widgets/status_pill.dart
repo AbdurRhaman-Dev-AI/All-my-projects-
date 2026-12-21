@@ -25,23 +25,23 @@ class StatusPill extends StatelessWidget {
     final bg = backgroundColor ?? fg.withValues(alpha: 0.14);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: fg.withValues(alpha: 0.28), width: 0.8),
+        border: Border.all(color: fg.withValues(alpha: 0.28), width: 0.9),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 10, color: fg),
-            const SizedBox(width: 3),
+            Icon(icon, size: 12, color: fg),
+            const SizedBox(width: 4),
           ],
           Text(
             uppercase ? label.toUpperCase() : label,
             style: AppTheme.monoStyle(
-              fontSize: 9.5,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: fg,
               letterSpacing: 0.3,

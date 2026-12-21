@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/constants/api_constants.dart';
 import '../../core/platform/android_bridge.dart';
 import '../../core/utils/formatters.dart';
 import '../models/media_item.dart';
+import '../models/queue_job.dart';
 
-/// On-device JSON + file-system Vault repository with an in-memory cache
-/// so filtering, searching, and tab switching are instantaneous (zero disk jank).
+/// On-device JSON + file-system Vault repository with atomic writes, platform
+/// normalization (so Instagram/Pinterest filters always match), and an
+/// in-memory cache for instant tab switching.
 class LocalVaultRepository {
   Directory? _rootDir;
   List<MediaItem>? _cache;
@@ -31,9 +34,33 @@ class LocalVaultRepository {
     return root;
   }
 
+  Future<String> getRootPath() async {
+    final root = await _ensureRoot();
+    return root.path;
+  }
+
   Future<File> _indexFile() async {
     final root = await _ensureRoot();
     return File('${root.path}/library.json');
+  }
+
+  Future<File> _queueHistoryFile() async {
+    final root = await _ensureRoot();
+    return File('${root.path}/queue_history.json');
+  }
+
+  Future<void> _writeAtomic(File target, String content) async {
+    await target.parent.create(recursive: true);
+    final tmp = File('${target.path}.tmp');
+    await tmp.writeAsString(content, flush: true);
+    try {
+      await tmp.rename(target.path);
+    } catch (_) {
+      await tmp.copy(target.path);
+      try {
+        await tmp.delete();
+      } catch (_) {}
+    }
   }
 
   Future<String> createMediaDir(String mediaId) async {
@@ -85,6 +112,7 @@ class LocalVaultRepository {
       final items = decoded
           .whereType<Map<String, dynamic>>()
           .map(MediaItem.fromJson)
+          .map(_normalizeMediaItem)
           .toList();
       items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _cache = items;
@@ -95,11 +123,60 @@ class LocalVaultRepository {
     }
   }
 
+  MediaItem _normalizeMediaItem(MediaItem item) {
+    final norm = normalizePlatform(
+      item.platform,
+      sourceDomain: item.sourceDomain,
+    );
+    if (norm == item.platform) return item;
+    final meta = resolvePlatformMeta(norm, siteName: item.siteName);
+    return MediaItem(
+      id: item.id,
+      platform: norm,
+      sourceDomain: item.sourceDomain,
+      siteName: meta.label,
+      originalUrl: item.originalUrl,
+      creator: item.creator,
+      caption: item.caption,
+      mediaType: item.mediaType,
+      filePaths: item.filePaths,
+      thumbnailPath: item.thumbnailPath,
+      fileSize: item.fileSize,
+      resolution: item.resolution,
+      duration: item.duration,
+      tags: item.tags,
+      notes: item.notes,
+      createdAt: item.createdAt,
+    );
+  }
+
   Future<void> _saveAll(List<MediaItem> items) async {
     _cache = List<MediaItem>.from(items);
     final file = await _indexFile();
     final payload = jsonEncode(items.map((e) => e.toJson()).toList());
-    await file.writeAsString(payload, flush: true);
+    await _writeAtomic(file, payload);
+  }
+
+  Future<List<QueueJob>> loadQueueHistory() async {
+    final file = await _queueHistoryFile();
+    if (!await file.exists()) return const [];
+    try {
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(QueueJob.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveQueueHistory(List<QueueJob> jobs) async {
+    final file = await _queueHistoryFile();
+    final payload = jsonEncode(jobs.map((j) => j.toJson()).toList());
+    await _writeAtomic(file, payload);
   }
 
   Future<MediaItem?> findByUrl(String url) async {
@@ -113,34 +190,29 @@ class LocalVaultRepository {
 
   List<MediaItem> filterItems(
     List<MediaItem> source, {
-    String? query,
     String? platform,
     String? mediaType,
   }) {
     var items = source;
     if (platform != null && platform != 'all') {
-      items = items.where((i) => i.platform == platform).toList();
+      final target = normalizePlatform(platform);
+      items = items
+          .where(
+            (i) =>
+                normalizePlatform(i.platform, sourceDomain: i.sourceDomain) ==
+                target,
+          )
+          .toList();
     }
     if (mediaType != null && mediaType != 'all') {
-      if (mediaType == 'image') {
-        // Include carousels (multi-image IG, YT posts, X tweets, TikTok slideshows)
+      final mt = mediaType.trim().toLowerCase();
+      if (mt == 'image') {
         items = items
             .where((i) => i.mediaType == 'image' || i.mediaType == 'carousel')
             .toList();
       } else {
-        items = items.where((i) => i.mediaType == mediaType).toList();
+        items = items.where((i) => i.mediaType.toLowerCase() == mt).toList();
       }
-    }
-    if (query != null && query.trim().isNotEmpty) {
-      final needle = query.trim().toLowerCase();
-      items = items.where((i) {
-        return i.caption.toLowerCase().contains(needle) ||
-            i.creator.toLowerCase().contains(needle) ||
-            i.notes.toLowerCase().contains(needle) ||
-            i.siteName.toLowerCase().contains(needle) ||
-            i.sourceDomain.toLowerCase().contains(needle) ||
-            i.tags.any((t) => t.toLowerCase().contains(needle));
-      }).toList();
     }
     return items;
   }
@@ -151,16 +223,21 @@ class LocalVaultRepository {
 
     for (final item in items) {
       totalSize += item.fileSize;
-      final existing = counts[item.platform];
+      final norm = normalizePlatform(
+        item.platform,
+        sourceDomain: item.sourceDomain,
+      );
+      final meta = resolvePlatformMeta(norm, siteName: item.siteName);
+      final existing = counts[norm];
       if (existing == null) {
-        counts[item.platform] = PlatformFilterInfo(
-          platform: item.platform,
+        counts[norm] = PlatformFilterInfo(
+          platform: norm,
           sourceDomain: item.sourceDomain,
-          siteName: item.siteName,
+          siteName: meta.label,
           count: 1,
         );
       } else {
-        counts[item.platform] = PlatformFilterInfo(
+        counts[norm] = PlatformFilterInfo(
           platform: existing.platform,
           sourceDomain: existing.sourceDomain,
           siteName: existing.siteName,
@@ -180,9 +257,10 @@ class LocalVaultRepository {
   }
 
   Future<void> saveItem(MediaItem item) async {
+    final normalized = _normalizeMediaItem(item);
     final items = List<MediaItem>.from(await loadAll());
-    items.removeWhere((x) => x.id == item.id);
-    items.insert(0, item);
+    items.removeWhere((x) => x.id == normalized.id);
+    items.insert(0, normalized);
     await _saveAll(items);
   }
 

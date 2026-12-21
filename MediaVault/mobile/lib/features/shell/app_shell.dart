@@ -80,6 +80,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                 downloadSubtitles: downloadSubtitles,
               );
         },
+        onDownloadPlaylist: res.playlistVideoUrls.length > 1
+            ? (formatId) async {
+                await ref.read(queueProvider.notifier).enqueueBatch(
+                      urls: res.playlistVideoUrls,
+                      formatId: formatId,
+                    );
+              }
+            : null,
       ),
     );
 
@@ -99,7 +107,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final activeCount = ref.watch(queueProvider.select((s) => s.activeCount));
+    final badgeCount = ref.watch(queueProvider.select((s) => s.inFlightCount));
 
     return Scaffold(
       body: IndexedStack(
@@ -130,15 +138,15 @@ class _AppShellState extends ConsumerState<AppShell> {
             ),
             NavigationDestination(
               icon: Badge(
-                isLabelVisible: activeCount > 0,
+                isLabelVisible: badgeCount > 0,
                 backgroundColor: AppColors.primary,
-                label: Text('$activeCount'),
+                label: Text('$badgeCount'),
                 child: const Icon(Icons.downloading_outlined),
               ),
               selectedIcon: Badge(
-                isLabelVisible: activeCount > 0,
+                isLabelVisible: badgeCount > 0,
                 backgroundColor: AppColors.primary,
-                label: Text('$activeCount'),
+                label: Text('$badgeCount'),
                 child: const Icon(Icons.downloading_rounded),
               ),
               label: 'Queue',

@@ -295,19 +295,19 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 10),
                 Text(
                   _item.caption.isNotEmpty ? _item.caption : 'Untitled media',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 13,
-                    height: 1.4,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 15,
+                    height: 1.45,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   'Saved ${formatRelativeDate(_item.createdAt)}',
                   style: AppTheme.monoStyle(
-                    fontSize: 9.5,
+                    fontSize: 12,
                     color: scheme.outline,
                   ),
                 ),
@@ -324,10 +324,10 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
               children: [
                 Text(
                   'TAGS & NOTES',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10.5,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontSize: 13,
                     letterSpacing: 0.6,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),

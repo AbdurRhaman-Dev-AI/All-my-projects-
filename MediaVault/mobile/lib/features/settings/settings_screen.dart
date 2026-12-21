@@ -144,17 +144,18 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Pure native extractors + Android hardware MediaMuxer. Instant link detection directly on your phone.',
+                  'Pure native extractors + Android background downloader + hardware MediaMuxer. Downloads continue even when you close the app.',
                   style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 14,
                     color: scheme.onSurfaceVariant,
-                    height: 1.4,
+                    height: 1.42,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'YouTube & Posts · Instagram · X · Facebook · TikTok',
+                  'YouTube & Playlists · Instagram · Pinterest · X · Facebook · TikTok',
                   style: AppTheme.monoStyle(
-                    fontSize: 10.5,
+                    fontSize: 12,
                     color: AppColors.secondary,
                   ),
                 ),
@@ -332,9 +333,9 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           Center(
             child: Text(
-              'MediaVault Android · v3.0.2 · Fast Native Open-Source',
+              'MediaVault Android · v3.2.0 · Background Native Engine',
               style: AppTheme.monoStyle(
-                fontSize: 9.5,
+                fontSize: 11.5,
                 color: scheme.outline,
               ),
             ),
@@ -375,7 +376,7 @@ class _FolderRow extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: AppTheme.monoStyle(
-          fontSize: 10.5,
+          fontSize: 12,
           color: scheme.onSurfaceVariant,
         ),
       ),

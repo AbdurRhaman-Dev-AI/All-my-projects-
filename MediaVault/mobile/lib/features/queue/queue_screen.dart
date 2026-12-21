@@ -20,18 +20,29 @@ class QueueScreen extends ConsumerWidget {
       isScrollControlled: true,
       builder: (_) => BatchDownloadSheet(
         defaultFormat: defaultFormat,
-        onSubmit: ({required urls, required formatId, required tags}) async {
-          await ref.read(queueProvider.notifier).enqueueBatch(
+        onSubmit: ({
+          required urls,
+          required formatId,
+          required tags,
+          required playlistLimit,
+        }) async {
+          final created = await ref.read(queueProvider.notifier).enqueueBatch(
                 urls: urls,
                 formatId: formatId,
                 tags: tags,
+                playlistLimit: playlistLimit,
               );
+          return created.length;
         },
       ),
     );
     if (count != null && count > 0 && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Queued $count link${count == 1 ? '' : 's'}')),
+        SnackBar(
+          content: Text(
+            'Queued $count item${count == 1 ? '' : 's'} — downloading at once',
+          ),
+        ),
       );
     }
   }
@@ -101,7 +112,7 @@ class QueueScreen extends ConsumerWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
             child: Row(
               children: [
                 Expanded(
@@ -110,15 +121,17 @@ class QueueScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Queue',
-                        style: theme.textTheme.titleMedium?.copyWith(
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 21,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.4,
                         ),
                       ),
+                      const SizedBox(height: 1),
                       Text(
-                        '${queue.activeCount} active · ${queue.jobs.length} total',
+                        '${queue.activeCount} active · ${queue.pausedCount} paused · ${queue.jobs.length} history',
                         style: AppTheme.monoStyle(
-                          fontSize: 10,
+                          fontSize: 12.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -127,19 +140,18 @@ class QueueScreen extends ConsumerWidget {
                 ),
                 TextButton.icon(
                   onPressed: () => _openBatch(context, ref),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.layers_rounded, size: 19),
+                  label: const Text(
+                    'Batch',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                   ),
-                  icon: const Icon(Icons.layers_rounded, size: 16),
-                  label: const Text('Batch', style: TextStyle(fontSize: 12.5)),
                 ),
                 if (queue.hasDone)
                   IconButton(
                     onPressed: () =>
                         ref.read(queueProvider.notifier).clearCompleted(),
-                    visualDensity: VisualDensity.compact,
                     tooltip: 'Clear completed',
-                    icon: const Icon(Icons.cleaning_services_rounded, size: 18),
+                    icon: const Icon(Icons.cleaning_services_rounded, size: 21),
                   ),
               ],
             ),
@@ -150,19 +162,31 @@ class QueueScreen extends ConsumerWidget {
                     icon: Icons.queue_rounded,
                     title: 'No downloads yet',
                     subtitle:
-                        'Paste a link in Vault or tap Batch to queue multiple links at once.',
+                        'Paste a link in Vault or tap Batch to queue as many links as you want.',
                     actionLabel: 'Batch Download',
                     onAction: () => _openBatch(context, ref),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                     itemCount: queue.jobs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final job = queue.jobs[index];
                       return QueueJobCard(
                         job: job,
-                        onCancel: job.status.isActive
+                        onPause: (job.status == QueueStatus.downloading ||
+                                job.status == QueueStatus.queued)
+                            ? () => ref
+                                .read(queueProvider.notifier)
+                                .pause(job.jobId)
+                            : null,
+                        onResume: (job.status == QueueStatus.paused ||
+                                job.status == QueueStatus.failed)
+                            ? () => ref
+                                .read(queueProvider.notifier)
+                                .resume(job.jobId)
+                            : null,
+                        onCancel: job.status.isInFlight
                             ? () => ref
                                 .read(queueProvider.notifier)
                                 .cancel(job.jobId)
@@ -177,6 +201,11 @@ class QueueScreen extends ConsumerWidget {
                             : null,
                         onSaveToPhone: job.status == QueueStatus.completed
                             ? () => _exportJob(context, ref, job)
+                            : null,
+                        onRemove: !job.status.isActive
+                            ? () => ref
+                                .read(queueProvider.notifier)
+                                .removeJob(job.jobId)
                             : null,
                       );
                     },

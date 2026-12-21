@@ -239,6 +239,15 @@ class TwitterExtractor {
     final formats = <FormatOption>[];
     for (var i = 0; i < videos.length; i++) {
       final v = videos[i];
+      int? w;
+      int? h;
+      if (v.res != null) {
+        final dimMatch = RegExp(r'^(\d+)x(\d+)$').firstMatch(v.res!);
+        if (dimMatch != null) {
+          w = int.tryParse(dimMatch.group(1)!);
+          h = int.tryParse(dimMatch.group(2)!);
+        }
+      }
       formats.add(
         FormatOption(
           id: i == 0 ? 'best_mp4' : 'mp4_video_${i + 1}',
@@ -249,6 +258,8 @@ class TwitterExtractor {
           description: v.isGif ? 'Animated GIF saved as MP4' : 'Original X video',
           resolutionTag: v.res ?? 'HD',
           badgeTag: i == 0 ? 'BEST' : 'MP4',
+          width: w,
+          height: h,
           videoUrl: v.url,
           fileExt: 'mp4',
           headers: headers,
@@ -256,26 +267,64 @@ class TwitterExtractor {
       );
     }
 
-    if (images.isNotEmpty) {
+    // Audio Only extraction for non-GIF videos
+    final audioSource = videos.where((v) => !v.isGif).firstOrNull;
+    if (audioSource != null) {
+      formats.add(
+        FormatOption(
+          id: 'audio_m4a_hq',
+          kind: 'audio',
+          label: 'Audio Only (M4A)',
+          description: 'Extract audio track from X video',
+          resolutionTag: 'M4A',
+          badgeTag: 'M4A',
+          videoUrl: audioSource.url,
+          fileExt: 'm4a',
+          extractAudioOnly: true,
+          headers: headers,
+        ),
+      );
+    }
+
+    final effectiveImages = <String>[...images];
+    if (effectiveImages.isNotEmpty) {
       formats.add(
         FormatOption(
           id: 'original_images',
           kind: 'image',
-          label: images.length > 1
-              ? 'All ${images.length} Images (Original)'
+          label: effectiveImages.length > 1
+              ? 'All ${effectiveImages.length} Images (Original)'
               : 'Original Image',
           description: 'Full-resolution image(s) from X',
           resolutionTag: 'ORIG',
           badgeTag: 'JPG',
           fileExt: 'jpg',
+          customImageUrls: effectiveImages,
+          headers: headers,
+        ),
+      );
+    } else if (videos.isNotEmpty &&
+        videos.first.thumb != null &&
+        videos.first.thumb!.startsWith('http')) {
+      effectiveImages.add(videos.first.thumb!);
+      formats.add(
+        FormatOption(
+          id: 'original_images',
+          kind: 'image',
+          label: 'Cover Image',
+          description: 'Save video thumbnail / cover photo',
+          resolutionTag: 'ORIG',
+          badgeTag: 'JPG',
+          fileExt: 'jpg',
+          customImageUrls: [videos.first.thumb!],
           headers: headers,
         ),
       );
     }
 
     final firstThumb = videos.isNotEmpty
-        ? (videos.first.thumb ?? (images.isNotEmpty ? images.first : null))
-        : images.first;
+        ? (videos.first.thumb ?? (effectiveImages.isNotEmpty ? effectiveImages.first : null))
+        : effectiveImages.first;
     final totalItems = videos.length + images.length;
     final mediaType = videos.isNotEmpty
         ? 'video'
@@ -294,7 +343,7 @@ class TwitterExtractor {
       resolution: videos.isNotEmpty ? videos.first.res : null,
       itemCount: totalItems,
       existingMediaId: existingMediaId,
-      imageUrls: images,
+      imageUrls: effectiveImages,
       downloadHeaders: headers,
       formats: formats,
     );

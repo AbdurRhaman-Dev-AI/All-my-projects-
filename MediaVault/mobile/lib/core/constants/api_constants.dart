@@ -29,8 +29,68 @@ class PlatformMeta {
   final IconData icon;
 }
 
+/// Normalizes any platform string or domain alias into canonical filter keys
+/// so Instagram, Pinterest, YouTube, etc. always match their filter pills.
+String normalizePlatform(String raw, {String? sourceDomain}) {
+  final p = raw.trim().toLowerCase();
+  final d = (sourceDomain ?? '').trim().toLowerCase();
+
+  if (p == 'instagram' ||
+      p.contains('instagram') ||
+      p == 'instagr.am' ||
+      d.contains('instagram') ||
+      d.contains('instagr.am')) {
+    return 'instagram';
+  }
+  if (p == 'pinterest' ||
+      p.contains('pinterest') ||
+      p == 'pin.it' ||
+      d.contains('pinterest') ||
+      d.contains('pin.it')) {
+    return 'pinterest';
+  }
+  if (p == 'youtube_shorts') {
+    return 'youtube_shorts';
+  }
+  if (p == 'youtube' ||
+      p.contains('youtube') ||
+      p == 'youtu.be' ||
+      d.contains('youtube') ||
+      d.contains('youtu.be')) {
+    return 'youtube';
+  }
+  if (p == 'tiktok' || p.contains('tiktok') || d.contains('tiktok')) {
+    return 'tiktok';
+  }
+  if (p == 'facebook' ||
+      p.contains('facebook') ||
+      p == 'fb.watch' ||
+      p == 'fb.com' ||
+      d.contains('facebook') ||
+      d.contains('fb.watch') ||
+      d.contains('fb.com')) {
+    return 'facebook';
+  }
+  if (p == 'twitter' ||
+      p == 'x' ||
+      p == 'x.com' ||
+      p.contains('twitter') ||
+      d.contains('x.com') ||
+      d.contains('twitter')) {
+    return 'twitter';
+  }
+  if (p == 'reddit' || p.contains('reddit') || d.contains('reddit')) {
+    return 'reddit';
+  }
+  if (p == 'vimeo' || p.contains('vimeo') || d.contains('vimeo')) {
+    return 'vimeo';
+  }
+  return p.isNotEmpty ? p : 'other';
+}
+
 PlatformMeta resolvePlatformMeta(String platform, {String? siteName}) {
-  switch (platform.toLowerCase()) {
+  final normalized = normalizePlatform(platform);
+  switch (normalized) {
     case 'youtube':
       return const PlatformMeta(
         label: 'YouTube',
@@ -48,6 +108,12 @@ PlatformMeta resolvePlatformMeta(String platform, {String? siteName}) {
         label: 'Instagram',
         color: Color(0xFFE1306C),
         icon: Icons.camera_alt_rounded,
+      );
+    case 'pinterest':
+      return const PlatformMeta(
+        label: 'Pinterest',
+        color: Color(0xFFE60023),
+        icon: Icons.push_pin_rounded,
       );
     case 'tiktok':
       return const PlatformMeta(

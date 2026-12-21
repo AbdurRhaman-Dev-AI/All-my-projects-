@@ -20,6 +20,7 @@ class InspectResult {
     this.existingMediaId,
     this.imageUrls = const [],
     this.downloadHeaders = const {},
+    this.playlistVideoUrls = const [],
   });
 
   final String url;
@@ -45,9 +46,57 @@ class InspectResult {
   /// Default HTTP headers for downloading streams/images belonging to this result.
   final Map<String, String> downloadHeaders;
 
+  /// Individual video URLs when the pasted link is a YouTube playlist.
+  final List<String> playlistVideoUrls;
+
+  InspectResult copyWith({
+    String? url,
+    String? resolvedStreamUrl,
+    String? referer,
+    String? platform,
+    String? sourceDomain,
+    String? siteName,
+    String? creator,
+    String? caption,
+    String? thumbnailUrl,
+    String? mediaType,
+    int? duration,
+    String? resolution,
+    int? itemCount,
+    bool? subtitlesAvailable,
+    String? existingMediaId,
+    List<FormatOption>? formats,
+    List<String>? imageUrls,
+    Map<String, String>? downloadHeaders,
+    List<String>? playlistVideoUrls,
+  }) {
+    return InspectResult(
+      url: url ?? this.url,
+      resolvedStreamUrl: resolvedStreamUrl ?? this.resolvedStreamUrl,
+      referer: referer ?? this.referer,
+      platform: platform ?? this.platform,
+      sourceDomain: sourceDomain ?? this.sourceDomain,
+      siteName: siteName ?? this.siteName,
+      creator: creator ?? this.creator,
+      caption: caption ?? this.caption,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      mediaType: mediaType ?? this.mediaType,
+      duration: duration ?? this.duration,
+      resolution: resolution ?? this.resolution,
+      itemCount: itemCount ?? this.itemCount,
+      subtitlesAvailable: subtitlesAvailable ?? this.subtitlesAvailable,
+      existingMediaId: existingMediaId ?? this.existingMediaId,
+      formats: formats ?? this.formats,
+      imageUrls: imageUrls ?? this.imageUrls,
+      downloadHeaders: downloadHeaders ?? this.downloadHeaders,
+      playlistVideoUrls: playlistVideoUrls ?? this.playlistVideoUrls,
+    );
+  }
+
   factory InspectResult.fromJson(Map<String, dynamic> json) {
     final rawFormats = json['formats'] as List<dynamic>? ?? const [];
     final rawImages = json['image_urls'] as List<dynamic>? ?? const [];
+    final rawPlaylist = json['playlist_video_urls'] as List<dynamic>? ?? const [];
     final rawHeaders = json['download_headers'];
     return InspectResult(
       url: json['url'] as String? ?? '',
@@ -73,6 +122,7 @@ class InspectResult {
       downloadHeaders: rawHeaders is Map
           ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
           : const {},
+      playlistVideoUrls: rawPlaylist.map((e) => e.toString()).toList(),
     );
   }
 }

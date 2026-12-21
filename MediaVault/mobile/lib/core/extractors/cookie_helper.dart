@@ -187,6 +187,13 @@ String normalizeCreator(String? raw) {
       siteName: 'Instagram',
     );
   }
+  if (host.contains('pinterest.') || host == 'pin.it' || host.endsWith('.pin.it')) {
+    return (
+      platform: 'pinterest',
+      domain: 'pinterest.com',
+      siteName: 'Pinterest',
+    );
+  }
   if (host.contains('facebook.com') ||
       host.contains('fb.watch') ||
       host.contains('fb.com')) {

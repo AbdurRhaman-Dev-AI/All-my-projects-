@@ -118,73 +118,94 @@ class TikTokExtractor {
       throw Exception('No downloadable video stream found for this TikTok link.');
     }
 
-    final formats = <FormatOption>[
-      FormatOption(
-        id: 'best_mp4',
-        kind: 'video',
-        label: hdPlay != null ? 'Best MP4 (HD No Watermark)' : 'Best MP4 (No Watermark)',
-        description: 'Clean TikTok MP4 without watermark',
-        resolutionTag: hdPlay != null ? 'HD' : 'SD',
-        badgeTag: 'BEST',
-        estimatedSizeBytes: hdSize ?? sdSize,
-        estimatedSizeLabel: (hdSize ?? sdSize) != null
-            ? '~${formatBytes(hdSize ?? sdSize)}'
-            : null,
-        videoUrl: bestVideo,
-        fileExt: 'mp4',
-        headers: downloadHeaders,
-      ),
-    ];
-
-    if (hdPlay != null && play != null && hdPlay != play) {
-      formats.add(
+      final formats = <FormatOption>[
         FormatOption(
-          id: 'mp4_sd',
+          id: 'best_mp4',
           kind: 'video',
-          label: 'Standard MP4',
-          description: 'Smaller TikTok MP4 without watermark',
-          resolutionTag: 'SD',
-          estimatedSizeBytes: sdSize,
-          estimatedSizeLabel: sdSize != null ? '~${formatBytes(sdSize)}' : null,
-          videoUrl: play,
+          label: hdPlay != null
+              ? 'Best MP4 (HD No Watermark)'
+              : 'Best MP4 (No Watermark)',
+          description: 'Clean TikTok MP4 without watermark',
+          resolutionTag: hdPlay != null ? 'HD' : 'SD',
+          badgeTag: 'BEST',
+          estimatedSizeBytes: hdSize ?? sdSize,
+          estimatedSizeLabel: (hdSize ?? sdSize) != null
+              ? '~${formatBytes(hdSize ?? sdSize)}'
+              : null,
+          videoUrl: bestVideo,
           fileExt: 'mp4',
           headers: downloadHeaders,
         ),
-      );
-    }
+      ];
 
-    if (music != null) {
-      formats.add(
-        FormatOption(
-          id: 'audio_mp3_320',
-          kind: 'audio',
-          label: 'Audio (MP3)',
-          description: 'Original TikTok audio track',
-          resolutionTag: 'MP3',
-          badgeTag: 'MP3',
-          audioUrl: music,
-          fileExt: 'mp3',
-          headers: downloadHeaders,
-        ),
-      );
-    }
+      if (hdPlay != null && play != null && hdPlay != play) {
+        formats.add(
+          FormatOption(
+            id: 'mp4_sd',
+            kind: 'video',
+            label: 'Standard MP4',
+            description: 'Smaller TikTok MP4 without watermark',
+            resolutionTag: 'SD',
+            badgeTag: 'SD',
+            estimatedSizeBytes: sdSize,
+            estimatedSizeLabel: sdSize != null ? '~${formatBytes(sdSize)}' : null,
+            videoUrl: play,
+            fileExt: 'mp4',
+            headers: downloadHeaders,
+          ),
+        );
+      }
 
-    return InspectResult(
-      url: url,
-      platform: 'tiktok',
-      sourceDomain: 'tiktok.com',
-      siteName: 'TikTok',
-      creator: normalizeCreator(handle),
-      caption: title.isEmpty ? 'TikTok Video' : title,
-      thumbnailUrl: cover,
-      mediaType: 'video',
-      duration: duration,
-      resolution: hdPlay != null ? 'HD' : 'SD',
-      itemCount: 1,
-      existingMediaId: existingMediaId,
-      downloadHeaders: downloadHeaders,
-      formats: formats,
-    );
+      if (music != null) {
+        formats.add(
+          FormatOption(
+            id: 'audio_mp3_320',
+            kind: 'audio',
+            label: 'Audio (MP3)',
+            description: 'Original TikTok audio track',
+            resolutionTag: 'MP3',
+            badgeTag: 'MP3',
+            audioUrl: music,
+            fileExt: 'mp3',
+            headers: downloadHeaders,
+          ),
+        );
+      }
+
+      final coverUrls = cover != null ? [cover] : const <String>[];
+      if (coverUrls.isNotEmpty) {
+        formats.add(
+          FormatOption(
+            id: 'original_images',
+            kind: 'image',
+            label: 'Cover Image',
+            description: 'Save TikTok video cover photo',
+            resolutionTag: 'ORIG',
+            badgeTag: 'JPG',
+            fileExt: 'jpg',
+            customImageUrls: coverUrls,
+            headers: downloadHeaders,
+          ),
+        );
+      }
+
+      return InspectResult(
+        url: url,
+        platform: 'tiktok',
+        sourceDomain: 'tiktok.com',
+        siteName: 'TikTok',
+        creator: normalizeCreator(handle),
+        caption: title.isEmpty ? 'TikTok Video' : title,
+        thumbnailUrl: cover,
+        mediaType: 'video',
+        duration: duration,
+        resolution: hdPlay != null ? 'HD' : 'SD',
+        itemCount: 1,
+        existingMediaId: existingMediaId,
+        imageUrls: coverUrls,
+        downloadHeaders: downloadHeaders,
+        formats: formats,
+      );
   }
 
   String? _absUrl(String? raw) {

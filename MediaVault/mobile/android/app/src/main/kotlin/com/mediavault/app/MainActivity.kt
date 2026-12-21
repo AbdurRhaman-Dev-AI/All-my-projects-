@@ -1,34 +1,31 @@
 package com.mediavault.app
 
+import android.Manifest
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMuxer
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
-import androidx.documentfile.provider.DocumentFile
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val shareChannelName = "com.mediavault.app/share"
     private val storageChannelName = "com.mediavault.app/storage"
     private val mediaChannelName = "com.mediavault.app/media"
+    private val downloadsChannelName = "com.mediavault.app/downloads"
+    private val downloadsEventsChannelName = "com.mediavault.app/downloads_events"
     private val requestPickFolder = 4109
+    private val requestPostNotifications = 4110
 
     private var shareChannel: MethodChannel? = null
     private var initialSharedText: String? = null
@@ -44,8 +41,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
 
-        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName).apply {
+        shareChannel = MethodChannel(messenger, shareChannelName).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInitialSharedText" -> {
@@ -58,7 +56,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, storageChannelName).apply {
+        MethodChannel(messenger, storageChannelName).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pickFolder" -> {
@@ -96,7 +94,8 @@ class MainActivity : FlutterActivity() {
                         }
                         executor.execute {
                             try {
-                                val savedPath = saveFileToDestination(
+                                val savedPath = MediaStorageHelper.saveFileToDestination(
+                                    context = applicationContext,
                                     source = File(sourcePath),
                                     fileName = fileName,
                                     mimeType = mimeType,
@@ -116,7 +115,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaChannelName).apply {
+        MethodChannel(messenger, mediaChannelName).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "muxVideoAudio" -> {
@@ -129,7 +128,7 @@ class MainActivity : FlutterActivity() {
                         }
                         executor.execute {
                             try {
-                                val merged = muxMp4(videoPath, audioPath, outputPath)
+                                val merged = MediaStorageHelper.muxMp4(videoPath, audioPath, outputPath)
                                 mainHandler.post { result.success(merged) }
                             } catch (e: Exception) {
                                 mainHandler.post {
@@ -138,132 +137,143 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+
+                    "extractAudioFromVideo" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        val outputPath = call.argument<String>("outputPath")
+                        if (videoPath.isNullOrBlank() || outputPath.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "videoPath and outputPath are required.", null)
+                            return@setMethodCallHandler
+                        }
+                        executor.execute {
+                            try {
+                                val extracted = MediaStorageHelper.extractAudioToM4a(videoPath, outputPath)
+                                mainHandler.post { result.success(extracted) }
+                            } catch (e: Exception) {
+                                mainHandler.post {
+                                    result.error("EXTRACT_FAILED", e.message ?: "Failed to extract audio.", null)
+                                }
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
         }
-    }
 
-    private fun muxMp4(videoPath: String, audioPath: String, outputPath: String): String {
-        val outFile = File(outputPath)
-        outFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
-        if (outFile.exists()) outFile.delete()
+        MethodChannel(messenger, downloadsChannelName).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "initVaultRoot" -> {
+                        val rootPath = call.argument<String>("rootPath")
+                        if (!rootPath.isNullOrBlank()) {
+                            MediaStorageHelper.setVaultRootPath(applicationContext, rootPath)
+                        }
+                        result.success(MediaStorageHelper.vaultRootPath(applicationContext))
+                    }
 
-        val videoExtractor = MediaExtractor()
-        val audioExtractor = MediaExtractor()
-        var muxer: MediaMuxer? = null
-        var muxerStarted = false
+                    "requestNotificationPermission" -> {
+                        requestNotificationPermissionIfNeeded()
+                        result.success(true)
+                    }
 
-        try {
-            videoExtractor.setDataSource(videoPath)
-            audioExtractor.setDataSource(audioPath)
+                    "enqueueDownload" -> {
+                        val payload = call.arguments as? Map<String, Any?>
+                        if (payload == null) {
+                            result.error("INVALID_ARGS", "Download payload required.", null)
+                            return@setMethodCallHandler
+                        }
+                        DownloadForegroundService.enqueueJob(applicationContext, payload)
+                        result.success(true)
+                    }
 
-            val videoTrackIdx = findTrackIndex(videoExtractor, "video/")
-            val audioTrackIdx = findTrackIndex(audioExtractor, "audio/")
-            if (videoTrackIdx < 0) {
-                throw IllegalStateException("No video track found to merge.")
-            }
+                    "pauseDownload" -> {
+                        val jobId = call.argument<String>("jobId")
+                        if (jobId.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "jobId required.", null)
+                            return@setMethodCallHandler
+                        }
+                        DownloadForegroundService.pauseJob(applicationContext, jobId)
+                        result.success(true)
+                    }
 
-            videoExtractor.selectTrack(videoTrackIdx)
-            val videoFormat = videoExtractor.getTrackFormat(videoTrackIdx)
+                    "resumeDownload" -> {
+                        val jobId = call.argument<String>("jobId")
+                        if (jobId.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "jobId required.", null)
+                            return@setMethodCallHandler
+                        }
+                        val refreshed = call.argument<Map<String, Any?>>("refreshedPayload")
+                        DownloadForegroundService.resumeJob(applicationContext, jobId, refreshed)
+                        result.success(true)
+                    }
 
-            var audioFormat: MediaFormat? = null
-            if (audioTrackIdx >= 0) {
-                audioExtractor.selectTrack(audioTrackIdx)
-                audioFormat = audioExtractor.getTrackFormat(audioTrackIdx)
-            }
+                    "cancelDownload" -> {
+                        val jobId = call.argument<String>("jobId")
+                        if (jobId.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "jobId required.", null)
+                            return@setMethodCallHandler
+                        }
+                        DownloadForegroundService.cancelJob(applicationContext, jobId)
+                        result.success(true)
+                    }
 
-            muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val outVideoTrack = muxer.addTrack(videoFormat)
-            val outAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
+                    "removeJob" -> {
+                        val jobId = call.argument<String>("jobId")
+                        if (jobId.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "jobId required.", null)
+                            return@setMethodCallHandler
+                        }
+                        DownloadForegroundService.removeJob(applicationContext, jobId)
+                        result.success(true)
+                    }
 
-            muxer.start()
-            muxerStarted = true
+                    "clearCompleted" -> {
+                        DownloadForegroundService.clearCompleted(applicationContext)
+                        result.success(true)
+                    }
 
-            val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
-            val bufferInfo = MediaCodec.BufferInfo()
+                    "getQueueSnapshot" -> {
+                        executor.execute {
+                            val snapshot = DownloadForegroundService.getQueueSnapshot(applicationContext)
+                            mainHandler.post { result.success(snapshot) }
+                        }
+                    }
 
-            copySamples(videoExtractor, muxer, outVideoTrack, buffer, bufferInfo)
-            if (outAudioTrack >= 0) {
-                copySamples(audioExtractor, muxer, outAudioTrack, buffer, bufferInfo)
-            }
-        } catch (e: Exception) {
-            if (outFile.exists()) outFile.delete()
-            throw e
-        } finally {
-            try {
-                if (muxerStarted) {
-                    muxer?.stop()
+                    else -> result.notImplemented()
                 }
-            } catch (_: Exception) {
-            }
-            try {
-                muxer?.release()
-            } catch (_: Exception) {
-            }
-            try {
-                videoExtractor.release()
-            } catch (_: Exception) {
-            }
-            try {
-                audioExtractor.release()
-            } catch (_: Exception) {
             }
         }
 
-        if (!outFile.exists() || outFile.length() <= 0L) {
-            throw IllegalStateException("Merged video output file is empty.")
-        }
-        return outFile.absolutePath
+        EventChannel(messenger, downloadsEventsChannelName).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    DownloadEventBus.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    DownloadEventBus.eventSink = null
+                }
+            }
+        )
     }
 
-    private fun findTrackIndex(extractor: MediaExtractor, mimePrefix: String): Int {
-        for (i in 0 until extractor.trackCount) {
-            val format = extractor.getTrackFormat(i)
-            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-            if (mime.startsWith(mimePrefix)) {
-                return i
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                try {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        requestPostNotifications
+                    )
+                } catch (_: Exception) {
+                }
             }
-        }
-        return -1
-    }
-
-    private fun copySamples(
-        extractor: MediaExtractor,
-        muxer: MediaMuxer,
-        outTrackIndex: Int,
-        buffer: ByteBuffer,
-        bufferInfo: MediaCodec.BufferInfo
-    ) {
-        var lastPts = 0L
-        var firstSample = true
-        while (true) {
-            buffer.clear()
-            val sampleSize = extractor.readSampleData(buffer, 0)
-            if (sampleSize < 0) break
-
-            var pts = extractor.sampleTime
-            if (pts < 0L) pts = lastPts
-            if (!firstSample && pts < lastPts) {
-                pts = lastPts
-            }
-            lastPts = pts
-            firstSample = false
-
-            val sampleFlags = extractor.sampleFlags
-            val codecFlags = if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
-                MediaCodec.BUFFER_FLAG_KEY_FRAME
-            } else {
-                0
-            }
-
-            bufferInfo.offset = 0
-            bufferInfo.size = sampleSize
-            bufferInfo.presentationTimeUs = pts
-            bufferInfo.flags = codecFlags
-
-            muxer.writeSampleData(outTrackIndex, buffer, bufferInfo)
-            extractor.advance()
         }
     }
 
@@ -287,19 +297,9 @@ class MainActivity : FlutterActivity() {
             } catch (_: Exception) {
                 // Best-effort persistable grant.
             }
-            val label = formatTreeUriLabel(treeUri)
+            val label = MediaStorageHelper.formatTreeUriLabel(treeUri)
             pending.success(mapOf("uri" to treeUri.toString(), "label" to label))
         }
-    }
-
-    private fun formatTreeUriLabel(uri: Uri): String {
-        val seg = uri.lastPathSegment ?: return "Custom Folder"
-        val cleaned = if (seg.startsWith("primary:")) {
-            "Internal / " + seg.removePrefix("primary:").replace("/", " / ")
-        } else {
-            seg.replace(":", " / ").replace("/", " / ")
-        }
-        return cleaned.trim().ifEmpty { "Custom Folder" }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -312,6 +312,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        // Detach UI event sink only; NEVER stop DownloadForegroundService!
+        DownloadEventBus.eventSink = null
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -321,71 +323,5 @@ class MainActivity : FlutterActivity() {
             return intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
         }
         return null
-    }
-
-    private fun saveFileToDestination(
-        source: File,
-        fileName: String,
-        mimeType: String,
-        mediaType: String,
-        customTreeUri: String?
-    ): String {
-        if (!source.exists()) {
-            throw IllegalStateException("Downloaded file was not found.")
-        }
-        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-
-        // Custom user-picked SAF folder
-        if (!customTreeUri.isNullOrBlank()) {
-            val treeUri = Uri.parse(customTreeUri)
-            val tree = DocumentFile.fromTreeUri(applicationContext, treeUri)
-                ?: throw IllegalStateException("Selected folder is no longer accessible.")
-            val created = tree.createFile(mimeType, safeName)
-                ?: throw IllegalStateException("Could not create file in selected folder.")
-            contentResolver.openOutputStream(created.uri)?.use { outStream ->
-                FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
-            } ?: throw IllegalStateException("Could not write to selected folder.")
-            return "${formatTreeUriLabel(treeUri)} / $safeName"
-        }
-
-        // Default organized MediaStore subfolders
-        val subfolder = when (mediaType.lowercase()) {
-            "audio" -> "Audio"
-            "image", "carousel" -> "Images"
-            else -> "Videos"
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/MediaVault/$subfolder"
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val resolver = applicationContext.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Could not create MediaStore entry.")
-            resolver.openOutputStream(uri)?.use { outStream ->
-                FileInputStream(source).use { inStream -> inStream.copyTo(outStream) }
-            } ?: throw IllegalStateException("Could not open MediaStore output stream.")
-
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            "Downloads/MediaVault/$subfolder/$safeName"
-        } else {
-            @Suppress("DEPRECATION")
-            val downloadsDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "MediaVault/$subfolder"
-            )
-            if (!downloadsDir.exists()) downloadsDir.mkdirs()
-            val target = File(downloadsDir, safeName)
-            FileInputStream(source).use { inStream ->
-                FileOutputStream(target).use { outStream -> inStream.copyTo(outStream) }
-            }
-            target.absolutePath
-        }
     }
 }

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -31,23 +29,6 @@ class VaultScreen extends ConsumerStatefulWidget {
 }
 
 class _VaultScreenState extends ConsumerState<VaultScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _searchDebounce;
-
-  @override
-  void dispose() {
-    _searchDebounce?.cancel();
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged(String value) {
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 120), () {
-      ref.read(libraryProvider.notifier).setSearchQuery(value);
-    });
-  }
-
   Future<void> _handleInspect(String rawUrl) async {
     final res = await ref.read(inspectorProvider.notifier).inspect(rawUrl);
     if (!mounted || res == null) return;
@@ -81,13 +62,21 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 downloadSubtitles: downloadSubtitles,
               );
         },
+        onDownloadPlaylist: res.playlistVideoUrls.length > 1
+            ? (formatId) async {
+                await ref.read(queueProvider.notifier).enqueueBatch(
+                      urls: res.playlistVideoUrls,
+                      formatId: formatId,
+                    );
+              }
+            : null,
       ),
     );
 
     if (queued == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Downloading on your device...'),
+          content: const Text('Downloading in background...'),
           action: SnackBarAction(
             label: 'Queue',
             textColor: AppColors.primary,
@@ -124,37 +113,39 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            // Compact Header
+            // Clean Minimal Header
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                 child: Row(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(11),
                       child: Image.asset(
                         'assets/icon/app_icon.png',
-                        width: 34,
-                        height: 34,
+                        width: 40,
+                        height: 40,
                         fit: BoxFit.cover,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'MediaVault',
-                            style: theme.textTheme.titleMedium?.copyWith(
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 21,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.4,
                             ),
                           ),
+                          const SizedBox(height: 1),
                           Text(
                             '${library.stats.totalItems} items · ${formatBytes(library.stats.totalSizeBytes)}',
                             style: AppTheme.monoStyle(
-                              fontSize: 10,
+                              fontSize: 12.5,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
@@ -166,25 +157,25 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       borderRadius: BorderRadius.circular(999),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
+                          horizontal: 10,
+                          vertical: 6,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 7,
-                              height: 7,
+                              width: 8,
+                              height: 8,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: dotColor,
                               ),
                             ),
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 6),
                             Text(
                               statusText,
                               style: AppTheme.monoStyle(
-                                fontSize: 10,
+                                fontSize: 12.5,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
@@ -197,10 +188,10 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               ),
             ),
 
-            // Compact URL Ingest Bar
+            // URL Ingest Bar
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: UrlIngestBar(
                   isInspecting: inspector.isInspecting,
                   onInspect: _handleInspect,
@@ -212,15 +203,15 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             if (inspector.error != null)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
+                      horizontal: 12,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.danger.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: AppColors.danger.withValues(alpha: 0.35),
                       ),
@@ -229,15 +220,15 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       children: [
                         const Icon(
                           Icons.error_outline_rounded,
-                          size: 16,
+                          size: 18,
                           color: AppColors.danger,
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             inspector.error!,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
@@ -247,10 +238,10 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
+                            minWidth: 32,
+                            minHeight: 32,
                           ),
-                          icon: const Icon(Icons.close_rounded, size: 15),
+                          icon: const Icon(Icons.close_rounded, size: 18),
                         ),
                       ],
                     ),
@@ -258,118 +249,59 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                 ),
               ),
 
-            // Compact Search (no full-screen rebuild per keystroke)
+            // Filter Pills (no search bar)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Search captions, @creator, #tags...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    prefixIconConstraints: const BoxConstraints(
-                      minWidth: 38,
-                      minHeight: 34,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _searchController,
-                      builder: (_, value, __) => value.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                                ref
-                                    .read(libraryProvider.notifier)
-                                    .setSearchQuery('');
-                              },
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Compact Filter Pills
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  children: [
-                    _FilterPill(
-                      label: 'All',
-                      selected: library.mediaTypeFilter == 'all' &&
-                          library.platformFilter == 'all',
-                      onTap: () {
-                        ref
-                            .read(libraryProvider.notifier)
-                            .setMediaTypeFilter('all');
-                        ref
-                            .read(libraryProvider.notifier)
-                            .setPlatformFilter('all');
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    _FilterPill(
-                      label: 'Videos',
-                      selected: library.mediaTypeFilter == 'video',
-                      onTap: () => ref
-                          .read(libraryProvider.notifier)
-                          .setMediaTypeFilter(
-                            library.mediaTypeFilter == 'video'
-                                ? 'all'
-                                : 'video',
-                          ),
-                    ),
-                    const SizedBox(width: 6),
-                    _FilterPill(
-                      label: 'Audio',
-                      selected: library.mediaTypeFilter == 'audio',
-                      onTap: () => ref
-                          .read(libraryProvider.notifier)
-                          .setMediaTypeFilter(
-                            library.mediaTypeFilter == 'audio'
-                                ? 'all'
-                                : 'audio',
-                          ),
-                    ),
-                    const SizedBox(width: 6),
-                    _FilterPill(
-                      label: 'Images',
-                      selected: library.mediaTypeFilter == 'image',
-                      onTap: () => ref
-                          .read(libraryProvider.notifier)
-                          .setMediaTypeFilter(
-                            library.mediaTypeFilter == 'image'
-                                ? 'all'
-                                : 'image',
-                          ),
-                    ),
-                    for (final p in library.stats.platforms) ...[
-                      const SizedBox(width: 6),
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: SizedBox(
+                  height: 42,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
                       _FilterPill(
-                        label:
-                            '${resolvePlatformMeta(p.platform, siteName: p.siteName).label} (${p.count})',
-                        selected: library.platformFilter == p.platform,
+                        label: 'All',
+                        selected: !library.hasActiveFilter,
+                        onTap: () =>
+                            ref.read(libraryProvider.notifier).clearFilters(),
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        label: 'Videos',
+                        selected: library.mediaTypeFilter == 'video',
                         onTap: () => ref
                             .read(libraryProvider.notifier)
-                            .setPlatformFilter(
-                              library.platformFilter == p.platform
-                                  ? 'all'
-                                  : p.platform,
-                            ),
+                            .selectMediaTypeFilter('video'),
                       ),
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        label: 'Audio',
+                        selected: library.mediaTypeFilter == 'audio',
+                        onTap: () => ref
+                            .read(libraryProvider.notifier)
+                            .selectMediaTypeFilter('audio'),
+                      ),
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        label: 'Images',
+                        selected: library.mediaTypeFilter == 'image',
+                        onTap: () => ref
+                            .read(libraryProvider.notifier)
+                            .selectMediaTypeFilter('image'),
+                      ),
+                      for (final p in library.stats.platforms) ...[
+                        const SizedBox(width: 8),
+                        _FilterPill(
+                          label:
+                              '${resolvePlatformMeta(p.platform, siteName: p.siteName).label} (${p.count})',
+                          selected: library.platformFilter == p.platform,
+                          onTap: () => ref
+                              .read(libraryProvider.notifier)
+                              .selectPlatformFilter(p.platform),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -379,7 +311,20 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              )
+            else if (library.items.isEmpty && library.stats.totalItems > 0)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.filter_list_off_rounded,
+                  title: 'No items in this filter',
+                  subtitle:
+                      'Try switching back to All to see all ${library.stats.totalItems} saved items.',
+                  actionLabel: 'Show All',
+                  onAction: () =>
+                      ref.read(libraryProvider.notifier).clearFilters(),
                 ),
               )
             else if (library.items.isEmpty)
@@ -389,18 +334,18 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                   icon: Icons.cloud_download_outlined,
                   title: 'Your Vault is empty',
                   subtitle:
-                      'Paste any YouTube, Instagram, TikTok, Facebook, or X link above — or share directly from those apps.',
+                      'Paste any YouTube, Instagram, Pinterest, TikTok, Facebook, or X link above — or share directly from those apps.',
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 0.80,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.76,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -449,7 +394,7 @@ class _FilterPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected
@@ -458,16 +403,16 @@ class _FilterPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected ? AppColors.primary : scheme.outlineVariant,
-              width: selected ? 1.1 : 0.8,
+              width: selected ? 1.2 : 0.9,
             ),
           ),
           child: Text(
             label,
             maxLines: 1,
             softWrap: false,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected
                       ? (isDark ? AppColors.secondary : AppColors.primary)
                       : scheme.onSurfaceVariant,

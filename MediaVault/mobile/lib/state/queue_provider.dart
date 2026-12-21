@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/api_constants.dart';
 import '../core/extractors/cookie_helper.dart';
 import '../core/extractors/media_extractor_service.dart';
 import '../core/platform/android_bridge.dart';
-import '../core/utils/formatters.dart';
+import '../data/models/format_option.dart';
 import '../data/models/inspect_result.dart';
-import '../data/models/media_item.dart';
 import '../data/models/queue_job.dart';
 import 'library_provider.dart';
 import 'settings_provider.dart';
@@ -25,6 +23,8 @@ class QueueState {
   final String? error;
 
   int get activeCount => jobs.where((j) => j.status.isActive).length;
+  int get pausedCount => jobs.where((j) => j.status.isPaused).length;
+  int get inFlightCount => jobs.where((j) => j.status.isInFlight).length;
   bool get hasDone => jobs.any(
         (j) =>
             j.status == QueueStatus.completed || j.status == QueueStatus.failed,
@@ -43,19 +43,80 @@ class QueueState {
 }
 
 class QueueNotifier extends Notifier<QueueState> {
-  final Map<String, CancelToken> _cancelTokens = {};
-  final Map<String, int> _lastUiUpdateMs = {};
+  StreamSubscription<Map<String, dynamic>>? _eventsSub;
   int _counter = 0;
+  bool _initialized = false;
 
   @override
   QueueState build() {
     ref.onDispose(() {
-      for (final token in _cancelTokens.values) {
-        if (!token.isCancelled) token.cancel('Disposed');
-      }
-      _cancelTokens.clear();
+      _eventsSub?.cancel();
+      _eventsSub = null;
     });
+    Future.microtask(_bootstrap);
     return const QueueState();
+  }
+
+  Future<void> _bootstrap() async {
+    if (_initialized) return;
+    _initialized = true;
+    final vault = ref.read(localVaultRepositoryProvider);
+    final rootPath = await vault.getRootPath();
+
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.initVaultRoot(rootPath);
+      _eventsSub =
+          AndroidBridge.instance.downloadEventsStream.listen(_handleNativeEvent);
+      try {
+        final snapshot = await AndroidBridge.instance.getQueueSnapshot();
+        final jobs = snapshot.map(QueueJob.fromJson).toList();
+        state = state.copyWith(jobs: jobs);
+      } catch (_) {
+        final fallback = await vault.loadQueueHistory();
+        state = state.copyWith(jobs: fallback);
+      }
+    } else {
+      final fallback = await vault.loadQueueHistory();
+      state = state.copyWith(jobs: fallback);
+    }
+  }
+
+  void _handleNativeEvent(Map<String, dynamic> event) {
+    final type = event['type']?.toString();
+    switch (type) {
+      case 'jobUpdate':
+        final rawJob = event['job'];
+        if (rawJob is Map) {
+          final updated = QueueJob.fromJson(
+            Map<String, dynamic>.from(rawJob),
+          );
+          _upsertInState(updated);
+        }
+      case 'jobRemoved':
+        final id = event['job_id']?.toString();
+        if (id != null) {
+          state = state.copyWith(
+            jobs: state.jobs.where((j) => j.jobId != id).toList(),
+          );
+        }
+      case 'historyCleared':
+        state = state.copyWith(
+          jobs: state.jobs.where((j) => j.status.isInFlight).toList(),
+        );
+      case 'libraryUpdated':
+        ref.read(libraryProvider.notifier).refresh(forceReload: true);
+    }
+  }
+
+  void _upsertInState(QueueJob job) {
+    final idx = state.jobs.indexWhere((j) => j.jobId == job.jobId);
+    if (idx >= 0) {
+      final list = [...state.jobs];
+      list[idx] = job;
+      state = state.copyWith(jobs: list);
+    } else {
+      state = state.copyWith(jobs: [job, ...state.jobs]);
+    }
   }
 
   String _nextId() {
@@ -63,50 +124,101 @@ class QueueNotifier extends Notifier<QueueState> {
     return '${DateTime.now().microsecondsSinceEpoch}_$_counter';
   }
 
-  void _updateJob(String jobId, QueueJob Function(QueueJob) transform) {
-    final idx = state.jobs.indexWhere((j) => j.jobId == jobId);
-    if (idx < 0) return;
-    final list = [...state.jobs];
-    list[idx] = transform(list[idx]);
-    state = state.copyWith(jobs: list);
-  }
-
-  void _emitProgress(
-    String jobId, {
-    required double percent,
-    required int receivedBytes,
-    required int totalBytes,
-    required DateTime startedAt,
-    QueueStatus status = QueueStatus.downloading,
+  Map<String, dynamic> _buildDownloadSpec({
+    required InspectResult inspected,
+    required FormatOption selected,
+    required bool autoExport,
+    required String? customTreeUri,
   }) {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final prevMs = _lastUiUpdateMs[jobId] ?? 0;
-    if (percent < 99.0 && nowMs - prevMs < 120) return;
-    _lastUiUpdateMs[jobId] = nowMs;
+    final imgs = (selected.customImageUrls != null &&
+            selected.customImageUrls!.isNotEmpty)
+        ? selected.customImageUrls!
+        : inspected.imageUrls;
+    final headers = selected.headers.isNotEmpty
+        ? selected.headers
+        : inspected.downloadHeaders;
 
-    final elapsedSec =
-        (DateTime.now().difference(startedAt).inMilliseconds / 1000.0)
-            .clamp(0.25, 86400.0);
-    final bytesPerSec = receivedBytes / elapsedSec;
-    final speedStr =
-        bytesPerSec > 0 ? '${formatBytes(bytesPerSec.round())}/s' : null;
-    String? etaStr;
-    if (totalBytes > receivedBytes && bytesPerSec > 1024) {
-      final remSec = ((totalBytes - receivedBytes) / bytesPerSec).round();
-      if (remSec > 0 && remSec < 36000) {
-        etaStr =
-            '${remSec ~/ 60}:${(remSec % 60).toString().padLeft(2, '0')}';
-      }
+    String mode;
+    if (selected.kind == 'image' && imgs.isNotEmpty) {
+      mode = 'image';
+    } else if (selected.kind == 'audio' && selected.extractAudioOnly) {
+      mode = 'audio_extract';
+    } else if (selected.kind == 'audio') {
+      mode = 'audio';
+    } else if (selected.videoUrl != null &&
+        selected.audioUrl != null &&
+        selected.audioUrl!.isNotEmpty) {
+      mode = 'dual_mux';
+    } else {
+      mode = 'video';
     }
 
-    _updateJob(
-      jobId,
-      (j) => j.copyWith(
-        status: status,
-        percent: percent.clamp(0.0, 99.5),
-        speed: speedStr,
-        eta: etaStr,
-      ),
+    return {
+      'mode': mode,
+      'video_url': selected.videoUrl,
+      'audio_url': selected.audioUrl,
+      'image_urls': imgs,
+      'file_ext': selected.fileExt.isNotEmpty
+          ? selected.fileExt
+          : (selected.kind == 'audio'
+              ? 'm4a'
+              : selected.kind == 'image'
+                  ? 'jpg'
+                  : 'mp4'),
+      'headers': headers,
+      'auto_export': autoExport,
+      'custom_tree_uri': customTreeUri,
+      'estimated_size_bytes': selected.estimatedSizeBytes ?? 0,
+      'duration': inspected.duration ?? 0,
+    };
+  }
+
+  QueueJob _buildJobObject({
+    required String jobId,
+    required InspectResult inspected,
+    required FormatOption selected,
+    required List<String> tags,
+    required String notes,
+    required bool autoExport,
+    required String? customTreeUri,
+    DateTime? createdAt,
+  }) {
+    final normPlatform = normalizePlatform(
+      inspected.platform,
+      sourceDomain: inspected.sourceDomain,
+    );
+    final meta = resolvePlatformMeta(normPlatform, siteName: inspected.siteName);
+    final spec = _buildDownloadSpec(
+      inspected: inspected,
+      selected: selected,
+      autoExport: autoExport,
+      customTreeUri: customTreeUri,
+    );
+    final mediaType = selected.kind == 'image'
+        ? ((spec['image_urls'] as List).length > 1 ? 'carousel' : 'image')
+        : selected.kind == 'audio'
+            ? 'audio'
+            : 'video';
+
+    return QueueJob(
+      jobId: jobId,
+      url: inspected.url,
+      platform: normPlatform,
+      sourceDomain: inspected.sourceDomain,
+      siteName: meta.label,
+      creator: inspected.creator,
+      caption: inspected.caption,
+      thumbnailUrl: inspected.thumbnailUrl,
+      formatId: selected.id,
+      status: QueueStatus.queued,
+      percent: 0.0,
+      createdAt: createdAt ?? DateTime.now(),
+      totalBytes: selected.estimatedSizeBytes ?? 0,
+      mediaType: mediaType,
+      resolution: selected.resolutionTag ?? inspected.resolution,
+      tags: tags,
+      notes: notes,
+      downloadSpec: spec,
     );
   }
 
@@ -117,46 +229,72 @@ class QueueNotifier extends Notifier<QueueState> {
     String notes = '',
     bool downloadSubtitles = false,
   }) async {
-    final jobId = _nextId();
-    final job = QueueJob(
-      jobId: jobId,
-      url: inspected.url,
-      platform: inspected.platform,
-      sourceDomain: inspected.sourceDomain,
-      siteName: inspected.siteName,
-      creator: inspected.creator,
-      caption: inspected.caption,
-      thumbnailUrl: inspected.thumbnailUrl,
-      formatId: formatId,
-      status: QueueStatus.queued,
-      percent: 0.0,
-      createdAt: DateTime.now(),
+    await _bootstrap();
+    if (Platform.isAndroid) {
+      unawaited(AndroidBridge.instance.requestNotificationPermission());
+    }
+
+    final selected =
+        MediaExtractorService.instance.selectFormat(inspected, formatId);
+    final settings = ref.read(settingsProvider);
+    final mediaKind = selected.kind == 'image'
+        ? 'image'
+        : (selected.kind == 'audio' ? 'audio' : 'video');
+    final job = _buildJobObject(
+      jobId: _nextId(),
+      inspected: inspected,
+      selected: selected,
+      tags: tags,
+      notes: notes,
+      autoExport: settings.autoExportToDownloads,
+      customTreeUri: settings.folderUriFor(mediaKind),
     );
 
-    state = state.copyWith(jobs: [job, ...state.jobs], clearError: true);
-    unawaited(
-      _runJob(
-        job: job,
-        preInspected: inspected,
-        tags: tags,
-        notes: notes,
-      ),
-    );
+    _upsertInState(job);
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.enqueueDownload(job.toJson());
+    } else {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
+    }
     return job;
   }
 
+  /// Unlimited batch queue: expands any YouTube / YT Music playlist or Mix URLs
+  /// (default 20 items, or `0` for all), persists all jobs immediately, inspects
+  /// them rapidly (10 concurrent, skipping redundant size HEAD probes), and
+  /// hands every job directly to the Android foreground service (up to 20 at once).
   Future<List<QueueJob>> enqueueBatch({
     required List<String> urls,
     required String formatId,
     List<String> tags = const [],
+    int playlistLimit = 20,
   }) async {
+    await _bootstrap();
+    if (Platform.isAndroid) {
+      unawaited(AndroidBridge.instance.requestNotificationPermission());
+    }
+
+    final vault = ref.read(localVaultRepositoryProvider);
+    final cookiesPath =
+        await vault.hasCookies() ? await vault.getCookiesPath() : null;
+
+    final expanded = await MediaExtractorService.instance.expandBatchUrls(
+      urls,
+      playlistLimit: playlistLimit,
+      cookiesPath: cookiesPath,
+    );
+    if (expanded.urls.isEmpty) {
+      throw Exception('No downloadable video or playlist links found.');
+    }
+
     final created = <QueueJob>[];
-    for (final url in urls) {
+    for (final url in expanded.urls) {
       final site = detectSiteInfo(url);
+      final norm = normalizePlatform(site.platform, sourceDomain: site.domain);
       final job = QueueJob(
         jobId: _nextId(),
         url: url,
-        platform: site.platform,
+        platform: norm,
         sourceDomain: site.domain,
         siteName: site.siteName,
         creator: '@${site.domain}',
@@ -165,565 +303,137 @@ class QueueNotifier extends Notifier<QueueState> {
         status: QueueStatus.queued,
         percent: 0.0,
         createdAt: DateTime.now(),
+        tags: tags,
       );
       created.add(job);
     }
 
     state = state.copyWith(jobs: [...created, ...state.jobs], clearError: true);
-    for (final job in created) {
-      unawaited(_runJob(job: job, tags: tags, notes: ''));
-    }
+    unawaited(_processBatchInspections(created, formatId, tags));
     return created;
   }
 
-  Future<void> _runJob({
-    required QueueJob job,
-    InspectResult? preInspected,
-    required List<String> tags,
-    required String notes,
-  }) async {
-    final vault = ref.read(localVaultRepositoryProvider);
-    final mediaId = 'mv_${job.jobId}';
-    final outDir = await vault.createMediaDir(mediaId);
-    final cancelToken = CancelToken();
-    _cancelTokens[job.jobId] = cancelToken;
-    final startedAt = DateTime.now();
+  Future<void> _processBatchInspections(
+    List<QueueJob> jobs,
+    String formatId,
+    List<String> tags,
+  ) async {
+    const concurrency = 10;
+    var index = 0;
 
-    _updateJob(job.jobId, (j) => j.copyWith(status: QueueStatus.downloading));
-
-    try {
-      final cookiesPath =
-          await vault.hasCookies() ? await vault.getCookiesPath() : null;
-
-      // Batch jobs inspect right before downloading so metadata is live.
-      final inspected = preInspected ??
-          await MediaExtractorService.instance.inspect(
+    Future<void> worker() async {
+      while (true) {
+        if (index >= jobs.length) return;
+        final job = jobs[index++];
+        final current =
+            state.jobs.where((j) => j.jobId == job.jobId).firstOrNull;
+        if (current == null ||
+            current.status == QueueStatus.failed ||
+            current.status == QueueStatus.paused) {
+          continue;
+        }
+        try {
+          final vault = ref.read(localVaultRepositoryProvider);
+          final cookiesPath =
+              await vault.hasCookies() ? await vault.getCookiesPath() : null;
+          final inspected = await MediaExtractorService.instance.inspect(
             job.url,
             cookiesPath: cookiesPath,
+            probeSizes: false,
           );
-
-      if (preInspected == null) {
-        _updateJob(
-          job.jobId,
-          (j) => j.copyWith(
-            creator: inspected.creator,
-            caption: inspected.caption,
-            thumbnailUrl: inspected.thumbnailUrl,
-          ),
-        );
-      }
-
-      final selected = MediaExtractorService.instance
-          .selectFormat(inspected, job.formatId);
-      final safeStem = _buildSafeStem(inspected.caption, job.jobId);
-      final headers = selected.headers.isNotEmpty
-          ? selected.headers
-          : inspected.downloadHeaders;
-      final dio = MediaExtractorService.instance.dio;
-
-      List<String> producedPaths = [];
-      String mediaType = 'video';
-
-      // Case A: Images / Carousels / YouTube Community Posts
-      if (selected.kind == 'image' && inspected.imageUrls.isNotEmpty) {
-        final urls = inspected.imageUrls;
-        final totalCount = urls.length;
-        int totalReceived = 0;
-
-        for (var i = 0; i < totalCount; i++) {
-          if (cancelToken.isCancelled) {
-            throw DioException(
-              requestOptions: RequestOptions(path: urls[i]),
-              type: DioExceptionType.cancel,
-            );
+          final selected =
+              MediaExtractorService.instance.selectFormat(inspected, formatId);
+          final settings = ref.read(settingsProvider);
+          final mediaKind = selected.kind == 'image'
+              ? 'image'
+              : (selected.kind == 'audio' ? 'audio' : 'video');
+          final resolved = _buildJobObject(
+            jobId: job.jobId,
+            inspected: inspected,
+            selected: selected,
+            tags: tags,
+            notes: '',
+            autoExport: settings.autoExportToDownloads,
+            customTreeUri: settings.folderUriFor(mediaKind),
+            createdAt: job.createdAt,
+          );
+          _upsertInState(resolved);
+          if (Platform.isAndroid) {
+            await AndroidBridge.instance.enqueueDownload(resolved.toJson());
           }
-          final imgUrl = urls[i];
-          final ext = _guessImageExt(imgUrl, selected.fileExt);
-          final suffix = totalCount > 1 ? '_${i + 1}' : '';
-          final destPath = '$outDir/$safeStem$suffix.$ext';
-
-          await _downloadSingleFile(
-            dio: dio,
-            url: imgUrl,
-            destPath: destPath,
-            headers: headers,
-            cancelToken: cancelToken,
-            onProgress: (received, total) {
-              final ratio = total > 0 ? received / total : 0.0;
-              final overallPct = ((i + ratio) / totalCount) * 100.0;
-              _emitProgress(
-                job.jobId,
-                percent: overallPct,
-                receivedBytes: totalReceived + received,
-                totalBytes: 0,
-                startedAt: startedAt,
-              );
-            },
+        } catch (e) {
+          final failed = job.copyWith(
+            status: QueueStatus.failed,
+            error: classifyExtractError(e),
           );
-          final f = File(destPath);
-          if (await f.exists()) totalReceived += await f.length();
-          producedPaths.add(destPath);
-        }
-        mediaType = producedPaths.length > 1 ? 'carousel' : 'image';
-      }
-      // Case B: Audio-Only (direct M4A or MP3 stream)
-      else if (selected.kind == 'audio') {
-        final audioUrl = selected.audioUrl ?? selected.videoUrl;
-        if (audioUrl == null || audioUrl.isEmpty) {
-          throw Exception('No downloadable audio stream URL found.');
-        }
-        final ext = selected.fileExt.isNotEmpty ? selected.fileExt : 'm4a';
-        final destPath = '$outDir/$safeStem.$ext';
-        await _downloadSingleFile(
-          dio: dio,
-          url: audioUrl,
-          destPath: destPath,
-          headers: headers,
-          cancelToken: cancelToken,
-          onProgress: (received, total) {
-            final pct = total > 0 ? (received / total) * 100.0 : 50.0;
-            _emitProgress(
-              job.jobId,
-              percent: pct,
-              receivedBytes: received,
-              totalBytes: total,
-              startedAt: startedAt,
-            );
-          },
-        );
-        producedPaths = [destPath];
-        mediaType = 'audio';
-      }
-      // Case C: Dual-Stream HD Video + Audio (parallel download + hardware MediaMuxer)
-      else if (selected.videoUrl != null &&
-          selected.audioUrl != null &&
-          selected.audioUrl!.isNotEmpty) {
-        final tmpVideo = '$outDir/_video.tmp.mp4';
-        final tmpAudio = '$outDir/_audio.tmp.m4a';
-        final finalMp4 = '$outDir/$safeStem.mp4';
-
-        int vRec = 0, vTot = 0, aRec = 0, aTot = 0;
-        void reportCombined() {
-          final tot = vTot + aTot;
-          final rec = vRec + aRec;
-          final pct = tot > 0 ? (rec / tot) * 95.0 : 40.0;
-          _emitProgress(
-            job.jobId,
-            percent: pct,
-            receivedBytes: rec,
-            totalBytes: tot,
-            startedAt: startedAt,
-          );
-        }
-
-        await Future.wait([
-          _downloadSingleFile(
-            dio: dio,
-            url: selected.videoUrl!,
-            destPath: tmpVideo,
-            headers: headers,
-            cancelToken: cancelToken,
-            onProgress: (r, t) {
-              vRec = r;
-              vTot = t;
-              reportCombined();
-            },
-          ),
-          _downloadSingleFile(
-            dio: dio,
-            url: selected.audioUrl!,
-            destPath: tmpAudio,
-            headers: headers,
-            cancelToken: cancelToken,
-            onProgress: (r, t) {
-              aRec = r;
-              aTot = t;
-              reportCombined();
-            },
-          ),
-        ]);
-
-        _updateJob(
-          job.jobId,
-          (j) => j.copyWith(
-            status: QueueStatus.processing,
-            percent: 96.5,
-            clearEta: true,
-          ),
-        );
-
-        await AndroidBridge.instance.muxVideoAudio(
-          videoPath: tmpVideo,
-          audioPath: tmpAudio,
-          outputPath: finalMp4,
-        );
-
-        // Clean temporary split streams
-        for (final p in [tmpVideo, tmpAudio]) {
-          final f = File(p);
-          if (await f.exists()) await f.delete();
-        }
-        producedPaths = [finalMp4];
-        mediaType = 'video';
-      }
-      // Case D: Single-Stream Video (Instagram, X, Facebook, TikTok, direct MP4)
-      else if (selected.videoUrl != null && selected.videoUrl!.isNotEmpty) {
-        final ext = selected.fileExt.isNotEmpty ? selected.fileExt : 'mp4';
-        final destPath = '$outDir/$safeStem.$ext';
-        await _downloadSingleFile(
-          dio: dio,
-          url: selected.videoUrl!,
-          destPath: destPath,
-          headers: headers,
-          cancelToken: cancelToken,
-          onProgress: (received, total) {
-            final pct = total > 0 ? (received / total) * 100.0 : 50.0;
-            _emitProgress(
-              job.jobId,
-              percent: pct,
-              receivedBytes: received,
-              totalBytes: total,
-              startedAt: startedAt,
-            );
-          },
-        );
-        producedPaths = [destPath];
-        mediaType = 'video';
-      } else {
-        throw Exception('No downloadable media URL available for this format.');
-      }
-
-      _updateJob(
-        job.jobId,
-        (j) => j.copyWith(
-          status: QueueStatus.processing,
-          percent: 99.0,
-          clearEta: true,
-        ),
-      );
-
-      int totalSize = 0;
-      for (final p in producedPaths) {
-        final f = File(p);
-        if (await f.exists()) totalSize += await f.length();
-      }
-      if (totalSize <= 0) {
-        throw Exception('Downloaded file was empty. Please try again.');
-      }
-
-      final thumbPath = await vault.cacheThumbnail(
-        mediaId,
-        thumbnailUrl: inspected.thumbnailUrl,
-        localFiles: producedPaths,
-        mediaType: mediaType,
-      );
-
-      List<String> exported = const [];
-      final settings = ref.read(settingsProvider);
-      if (settings.autoExportToDownloads) {
-        try {
-          exported = await vault.exportFilesToDownloads(
-            producedPaths,
-            mediaType: mediaType,
-            customTreeUri: settings.folderUriFor(mediaType),
-          );
-        } catch (_) {
-          // Keep item safely inside the in-app Vault even if SAF export fails.
+          _upsertInState(failed);
         }
       }
+    }
 
-      final item = MediaItem(
-        id: mediaId,
-        platform: inspected.platform,
-        sourceDomain: inspected.sourceDomain,
-        siteName: inspected.siteName,
-        originalUrl: inspected.url,
-        creator: inspected.creator,
-        caption: inspected.caption,
-        mediaType: mediaType,
-        filePaths: producedPaths,
-        thumbnailPath: thumbPath,
-        fileSize: totalSize,
-        resolution: selected.resolutionTag ?? inspected.resolution,
-        duration: inspected.duration,
-        tags: tags,
-        notes: notes,
-        createdAt: DateTime.now(),
-      );
-
-      await vault.saveItem(item);
-      await ref.read(libraryProvider.notifier).refresh();
-
-      _updateJob(
-        job.jobId,
-        (j) => j.copyWith(
-          status: QueueStatus.completed,
-          percent: 100.0,
-          mediaId: mediaId,
-          exportedPaths: exported,
-          clearEta: true,
-        ),
-      );
-    } catch (e) {
-      final dir = Directory(outDir);
-      if (await dir.exists()) {
-        try {
-          await dir.delete(recursive: true);
-        } catch (_) {}
-      }
-      final cancelled = e is DioException && e.type == DioExceptionType.cancel;
-      _updateJob(
-        job.jobId,
-        (j) => j.copyWith(
-          status: QueueStatus.failed,
-          error: cancelled ? 'Cancelled' : classifyExtractError(e),
-          clearEta: true,
-        ),
-      );
-    } finally {
-      _cancelTokens.remove(job.jobId);
-      _lastUiUpdateMs.remove(job.jobId);
+    await Future.wait(
+      List.generate(concurrency.clamp(1, jobs.length), (_) => worker()),
+    );
+    if (!Platform.isAndroid) {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
     }
   }
 
-  Future<void> _downloadSingleFile({
-    required Dio dio,
-    required String url,
-    required String destPath,
-    required Map<String, String> headers,
-    required CancelToken cancelToken,
-    required void Function(int received, int total) onProgress,
-  }) async {
-    final isGoogleVideo = url.contains('googlevideo.com/');
-    if (isGoogleVideo) {
-      final totalLen = await _resolveContentLength(
-        dio: dio,
-        url: url,
-        headers: headers,
-        cancelToken: cancelToken,
-      );
-      if (totalLen != null && totalLen > 0) {
-        await _downloadChunkedGoogleVideo(
-          dio: dio,
-          url: url,
-          destPath: destPath,
-          totalLen: totalLen,
-          headers: headers,
-          cancelToken: cancelToken,
-          onProgress: onProgress,
-        );
+  Future<void> pause(String jobId) async {
+    final idx = state.jobs.indexWhere((j) => j.jobId == jobId);
+    if (idx < 0) return;
+    final paused = state.jobs[idx].copyWith(
+      status: QueueStatus.paused,
+      clearSpeed: true,
+      clearEta: true,
+    );
+    _upsertInState(paused);
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.pauseDownload(jobId);
+    } else {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
+    }
+  }
+
+  Future<void> resume(String jobId) async {
+    final idx = state.jobs.indexWhere((j) => j.jobId == jobId);
+    if (idx < 0) return;
+    final original = state.jobs[idx];
+    final needsRefresh = original.downloadSpec == null ||
+        (original.error ?? '').contains('403') ||
+        (original.error ?? '').contains('410') ||
+        (original.error ?? '').toLowerCase().contains('expired');
+
+    _upsertInState(
+      original.copyWith(
+        status: QueueStatus.queued,
+        clearError: true,
+        clearSpeed: true,
+        clearEta: true,
+      ),
+    );
+
+    if (Platform.isAndroid) {
+      if (!needsRefresh) {
+        await AndroidBridge.instance.resumeDownload(jobId);
         return;
       }
-    }
-
-    // Standard download with automatic retry on transient connection drop
-    const maxAttempts = 3;
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        final resp = await dio.download(
-          url,
-          destPath,
-          cancelToken: cancelToken,
-          deleteOnError: true,
-          options: Options(
-            headers: headers,
-            followRedirects: true,
-            receiveTimeout: const Duration(minutes: 5),
-            validateStatus: (status) =>
-                status != null && status >= 200 && status < 400,
-          ),
-          onReceiveProgress: onProgress,
+        final refreshed = await _reinspectForJob(original);
+        _upsertInState(refreshed);
+        await AndroidBridge.instance.resumeDownload(
+          jobId,
+          refreshedPayload: refreshed.toJson(),
         );
-        final code = resp.statusCode ?? 0;
-        if (code >= 400) {
-          throw Exception('Download server returned HTTP $code.');
-        }
-        return;
-      } on DioException catch (e) {
-        if (e.type == DioExceptionType.cancel || !_isRetryableDownloadError(e)) {
-          rethrow;
-        }
-        if (attempt >= maxAttempts) rethrow;
-        await Future<void>.delayed(Duration(milliseconds: 600 * attempt));
+      } catch (e) {
+        _upsertInState(
+          original.copyWith(
+            status: QueueStatus.failed,
+            error: classifyExtractError(e),
+          ),
+        );
       }
     }
-  }
-
-  Future<int?> _resolveContentLength({
-    required Dio dio,
-    required String url,
-    required Map<String, String> headers,
-    required CancelToken cancelToken,
-  }) async {
-    final clenParam = Uri.tryParse(url)?.queryParameters['clen'];
-    final parsed = int.tryParse(clenParam ?? '');
-    if (parsed != null && parsed > 0) return parsed;
-
-    try {
-      final resp = await dio.get<ResponseBody>(
-        '$url&range=0-0',
-        cancelToken: cancelToken,
-        options: Options(
-          responseType: ResponseType.stream,
-          receiveTimeout: const Duration(seconds: 10),
-          headers: headers,
-        ),
-      );
-      await resp.data?.stream.take(1).drain<void>();
-      final cr = resp.headers.value('content-range');
-      if (cr != null) {
-        final m = RegExp(r'/(\d+)$').firstMatch(cr.trim());
-        final total = int.tryParse(m?.group(1) ?? '');
-        if (total != null && total > 0) return total;
-      }
-      final cl = int.tryParse(resp.headers.value('content-length') ?? '');
-      if (cl != null && cl > 1) return cl;
-    } catch (_) {}
-    return null;
-  }
-
-  /// Downloads YouTube `googlevideo.com` streams in 2 MB chunks with per-chunk
-  /// retry so long videos never fail with `Connection closed while receiving data`.
-  Future<void> _downloadChunkedGoogleVideo({
-    required Dio dio,
-    required String url,
-    required String destPath,
-    required int totalLen,
-    required Map<String, String> headers,
-    required CancelToken cancelToken,
-    required void Function(int received, int total) onProgress,
-  }) async {
-    const chunkSize = 2 * 1024 * 1024; // 2 MB
-    const maxChunkAttempts = 4;
-    final file = File(destPath);
-    if (await file.exists()) await file.delete();
-    final raf = await file.open(mode: FileMode.write);
-
-    try {
-      var offset = 0;
-      while (offset < totalLen) {
-        if (cancelToken.isCancelled) {
-          throw DioException(
-            requestOptions: RequestOptions(path: url),
-            type: DioExceptionType.cancel,
-          );
-        }
-
-        final end = math.min(offset + chunkSize - 1, totalLen - 1);
-        final chunkUrl = '$url&range=$offset-$end';
-        var chunkDone = false;
-
-        for (var attempt = 1; attempt <= maxChunkAttempts; attempt++) {
-          final chunkStart = offset;
-          var writtenInChunk = 0;
-          try {
-            raf.setPositionSync(chunkStart);
-            final resp = await dio.get<ResponseBody>(
-              chunkUrl,
-              cancelToken: cancelToken,
-              options: Options(
-                responseType: ResponseType.stream,
-                followRedirects: true,
-                receiveTimeout: const Duration(seconds: 45),
-                headers: headers,
-                validateStatus: (status) =>
-                    status != null && status >= 200 && status < 400,
-              ),
-            );
-            final body = resp.data;
-            if (body == null) {
-              throw Exception('Empty response stream for video chunk.');
-            }
-            final code = resp.statusCode ?? 0;
-            if (code >= 400) {
-              throw Exception('Download server returned HTTP $code.');
-            }
-
-            await for (final bytes in body.stream) {
-              if (cancelToken.isCancelled) {
-                throw DioException(
-                  requestOptions: RequestOptions(path: chunkUrl),
-                  type: DioExceptionType.cancel,
-                );
-              }
-              raf.writeFromSync(bytes);
-              writtenInChunk += bytes.length;
-              onProgress(chunkStart + writtenInChunk, totalLen);
-            }
-
-            if (writtenInChunk == 0) {
-              throw Exception('Server closed chunk stream before sending data.');
-            }
-            offset = chunkStart + writtenInChunk;
-            chunkDone = true;
-            break;
-          } catch (e) {
-            if (e is DioException && e.type == DioExceptionType.cancel) rethrow;
-            final retryable = e is DioException
-                ? _isRetryableDownloadError(e)
-                : !e.toString().contains('HTTP 403') &&
-                    !e.toString().contains('HTTP 404');
-            if (!retryable || attempt >= maxChunkAttempts) rethrow;
-            // Reset file cursor back to the start of this chunk before retrying
-            raf.setPositionSync(chunkStart);
-            await Future<void>.delayed(
-              Duration(milliseconds: 500 * (1 << (attempt - 1))),
-            );
-          }
-        }
-
-        if (!chunkDone) {
-          throw Exception('Failed to download video chunk after retries.');
-        }
-      }
-      await raf.flush();
-    } catch (_) {
-      try {
-        await raf.close();
-      } catch (_) {}
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
-      rethrow;
-    } finally {
-      try {
-        await raf.close();
-      } catch (_) {}
-    }
-  }
-
-  bool _isRetryableDownloadError(DioException e) {
-    final code = e.response?.statusCode;
-    if (code == 403 || code == 404 || code == 401 || code == 410) {
-      return false;
-    }
-    return e.type == DioExceptionType.connectionError ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.sendTimeout ||
-        e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.unknown;
-  }
-
-  String _buildSafeStem(String caption, String jobId) {
-    final rawStem = caption
-        .replaceAll(RegExp(r'[^a-zA-Z0-9._-]+'), '_')
-        .replaceAll(RegExp(r'^[._-]+|[._-]+$'), '');
-    final baseStem = (rawStem.isEmpty || rawStem.startsWith('http'))
-        ? 'mediavault'
-        : rawStem.substring(0, rawStem.length.clamp(0, 42));
-    final shortId =
-        jobId.length > 8 ? jobId.substring(jobId.length - 8) : jobId;
-    return '${baseStem}_$shortId';
-  }
-
-  String _guessImageExt(String url, String fallback) {
-    final lower = url.toLowerCase();
-    if (lower.contains('.png')) return 'png';
-    if (lower.contains('.webp')) return 'webp';
-    if (lower.contains('.jpeg') || lower.contains('.jpg')) return 'jpg';
-    return fallback.isNotEmpty ? fallback : 'jpg';
   }
 
   Future<void> retry(String jobId) async {
@@ -732,38 +442,101 @@ class QueueNotifier extends Notifier<QueueState> {
     final original = state.jobs[idx];
     if (original.status.isActive) return;
 
-    final reset = original.copyWith(
-      status: QueueStatus.queued,
-      percent: 0.0,
-      clearSpeed: true,
-      clearEta: true,
-      clearError: true,
+    _upsertInState(
+      original.copyWith(
+        status: QueueStatus.queued,
+        percent: 0.0,
+        downloadedBytes: 0,
+        clearSpeed: true,
+        clearEta: true,
+        clearError: true,
+      ),
     );
-    _updateJob(jobId, (_) => reset);
-    // Re-inspect fresh stream URLs on retry so expired links never fail again.
-    unawaited(_runJob(job: reset, tags: const [], notes: ''));
+
+    if (Platform.isAndroid) {
+      try {
+        final refreshed = await _reinspectForJob(original);
+        _upsertInState(refreshed);
+        await AndroidBridge.instance.resumeDownload(
+          jobId,
+          refreshedPayload: refreshed.toJson(),
+        );
+      } catch (e) {
+        _upsertInState(
+          original.copyWith(
+            status: QueueStatus.failed,
+            error: classifyExtractError(e),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<QueueJob> _reinspectForJob(QueueJob original) async {
+    final vault = ref.read(localVaultRepositoryProvider);
+    final cookiesPath =
+        await vault.hasCookies() ? await vault.getCookiesPath() : null;
+    final inspected = await MediaExtractorService.instance.inspect(
+      original.url,
+      cookiesPath: cookiesPath,
+    );
+    final selected = MediaExtractorService.instance
+        .selectFormat(inspected, original.formatId);
+    final settings = ref.read(settingsProvider);
+    final mediaKind = selected.kind == 'image'
+        ? 'image'
+        : (selected.kind == 'audio' ? 'audio' : 'video');
+    return _buildJobObject(
+      jobId: original.jobId,
+      inspected: inspected,
+      selected: selected,
+      tags: original.tags,
+      notes: original.notes,
+      autoExport: settings.autoExportToDownloads,
+      customTreeUri: settings.folderUriFor(mediaKind),
+      createdAt: original.createdAt,
+    );
   }
 
   Future<void> cancel(String jobId) async {
-    final token = _cancelTokens.remove(jobId);
-    if (token != null && !token.isCancelled) {
-      token.cancel('Cancelled');
+    final idx = state.jobs.indexWhere((j) => j.jobId == jobId);
+    if (idx >= 0) {
+      _upsertInState(
+        state.jobs[idx].copyWith(
+          status: QueueStatus.failed,
+          error: 'Cancelled',
+          clearSpeed: true,
+          clearEta: true,
+        ),
+      );
     }
-    _updateJob(
-      jobId,
-      (j) => j.copyWith(
-        status: QueueStatus.failed,
-        error: 'Cancelled',
-        clearSpeed: true,
-        clearEta: true,
-      ),
-    );
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.cancelDownload(jobId);
+    } else {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
+    }
   }
 
-  void clearCompleted() {
+  Future<void> removeJob(String jobId) async {
     state = state.copyWith(
-      jobs: state.jobs.where((j) => j.status.isActive).toList(),
+      jobs: state.jobs.where((j) => j.jobId != jobId).toList(),
     );
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.removeJob(jobId);
+    } else {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
+    }
+  }
+
+  Future<void> clearCompleted() async {
+    state = state.copyWith(
+      jobs: state.jobs.where((j) => j.status.isInFlight).toList(),
+    );
+    if (Platform.isAndroid) {
+      await AndroidBridge.instance.clearCompleted();
+    } else {
+      await ref.read(localVaultRepositoryProvider).saveQueueHistory(state.jobs);
+    }
   }
 }
 

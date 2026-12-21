@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/api_constants.dart';
 import '../data/models/media_item.dart';
 import 'settings_provider.dart';
 
@@ -7,7 +8,6 @@ class LibraryState {
   const LibraryState({
     this.items = const [],
     this.stats = const LibraryStats(),
-    this.searchQuery = '',
     this.platformFilter = 'all',
     this.mediaTypeFilter = 'all',
     this.isLoading = false,
@@ -16,16 +16,17 @@ class LibraryState {
 
   final List<MediaItem> items;
   final LibraryStats stats;
-  final String searchQuery;
   final String platformFilter;
   final String mediaTypeFilter;
   final bool isLoading;
   final String? error;
 
+  bool get hasActiveFilter =>
+      platformFilter != 'all' || mediaTypeFilter != 'all';
+
   LibraryState copyWith({
     List<MediaItem>? items,
     LibraryStats? stats,
-    String? searchQuery,
     String? platformFilter,
     String? mediaTypeFilter,
     bool? isLoading,
@@ -35,7 +36,6 @@ class LibraryState {
     return LibraryState(
       items: items ?? this.items,
       stats: stats ?? this.stats,
-      searchQuery: searchQuery ?? this.searchQuery,
       platformFilter: platformFilter ?? this.platformFilter,
       mediaTypeFilter: mediaTypeFilter ?? this.mediaTypeFilter,
       isLoading: isLoading ?? this.isLoading,
@@ -57,7 +57,6 @@ class LibraryNotifier extends Notifier<LibraryState> {
     final repo = ref.read(localVaultRepositoryProvider);
     final filtered = repo.filterItems(
       _allItems,
-      query: state.searchQuery,
       platform: state.platformFilter,
       mediaType: state.mediaTypeFilter,
     );
@@ -85,21 +84,33 @@ class LibraryNotifier extends Notifier<LibraryState> {
     }
   }
 
-  void setSearchQuery(String query) {
-    if (query == state.searchQuery) return;
-    state = state.copyWith(searchQuery: query);
+  /// Selects a platform filter pill and clears mediaTypeFilter so tapping
+  /// e.g. `Instagram (1)` ALWAYS displays all Instagram items.
+  void selectPlatformFilter(String platform) {
+    final target = normalizePlatform(platform);
+    if (state.platformFilter == target && state.mediaTypeFilter == 'all') {
+      state = state.copyWith(platformFilter: 'all', mediaTypeFilter: 'all');
+    } else {
+      state = state.copyWith(platformFilter: target, mediaTypeFilter: 'all');
+    }
     _applyFilters();
   }
 
-  void setPlatformFilter(String platform) {
-    if (platform == state.platformFilter) return;
-    state = state.copyWith(platformFilter: platform);
+  /// Selects a media type filter pill (Videos/Audio/Images) and clears
+  /// platformFilter so there are never conflicting hidden filters.
+  void selectMediaTypeFilter(String mediaType) {
+    final target = mediaType.trim().toLowerCase();
+    if (state.mediaTypeFilter == target && state.platformFilter == 'all') {
+      state = state.copyWith(mediaTypeFilter: 'all', platformFilter: 'all');
+    } else {
+      state = state.copyWith(mediaTypeFilter: target, platformFilter: 'all');
+    }
     _applyFilters();
   }
 
-  void setMediaTypeFilter(String mediaType) {
-    if (mediaType == state.mediaTypeFilter) return;
-    state = state.copyWith(mediaTypeFilter: mediaType);
+  void clearFilters() {
+    if (!state.hasActiveFilter) return;
+    state = state.copyWith(platformFilter: 'all', mediaTypeFilter: 'all');
     _applyFilters();
   }
 

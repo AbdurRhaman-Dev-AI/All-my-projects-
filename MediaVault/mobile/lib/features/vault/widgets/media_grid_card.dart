@@ -90,7 +90,7 @@ class MediaGridCard extends StatelessWidget {
                               ? duration
                               : '${item.primaryFilePaths.length}',
                           style: AppTheme.monoStyle(
-                            fontSize: 9.5,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: Colors.white,
                           ),
@@ -101,7 +101,7 @@ class MediaGridCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -109,11 +109,12 @@ class MediaGridCard extends StatelessWidget {
                     item.caption.isNotEmpty ? item.caption : 'Saved media',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Row(
                     children: [
                       Expanded(
@@ -121,9 +122,9 @@ class MediaGridCard extends StatelessWidget {
                           item.creator,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
+                          style: theme.textTheme.labelMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 10.5,
+                            fontSize: 13,
                           ),
                         ),
                       ),
@@ -131,7 +132,7 @@ class MediaGridCard extends StatelessWidget {
                       Text(
                         formatBytes(item.fileSize),
                         style: AppTheme.monoStyle(
-                          fontSize: 9.5,
+                          fontSize: 12,
                           color: scheme.outline,
                         ),
                       ),

@@ -37,14 +37,14 @@ class PlatformChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(meta.icon, size: compact ? 11 : 13, color: meta.color),
+          Icon(meta.icon, size: compact ? 13 : 15, color: meta.color),
           if (!compact) ...[
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
             Text(
               meta.label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    fontSize: 11,
+                    fontSize: 13,
                   ),
             ),
           ],

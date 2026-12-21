@@ -31,6 +31,23 @@ class YoutubeExtractor {
   static const String _androidVrUa =
       'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
 
+  static const String _webClientVersion = '2.20250101.00.00';
+
+  /// Returns true for any YouTube / YouTube Music playlist or Mix URL
+  /// (`PL...`, `RD...`, `RDMM...`, `RDAMVM...`, `RDCLAK5uy_...`, `OLAK5uy_...`, `UU...`, `LM`).
+  bool isPlaylistOrMixUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final isYtHost = host.contains('youtube.com') ||
+        host.contains('youtu.be') ||
+        host.contains('m.youtube.com') ||
+        host.contains('music.youtube.com');
+    if (!isYtHost) return false;
+    final listId = uri.queryParameters['list']?.trim() ?? '';
+    return listId.isNotEmpty;
+  }
+
   Future<InspectResult> inspect(
     String url, {
     String? cookiesPath,
@@ -48,15 +65,319 @@ class YoutubeExtractor {
 
     final videoId = _extractVideoId(url);
     if (videoId == null) {
+      final listId = Uri.tryParse(url)?.queryParameters['list'];
+      if (listId != null && listId.trim().isNotEmpty) {
+        return _inspectPlaylist(
+          url,
+          cookiesPath: cookiesPath,
+          existingMediaId: existingMediaId,
+        );
+      }
       throw Exception(
-        'Could not find a valid YouTube video, Shorts, or Community Post ID in this link.',
+        'Could not find a valid YouTube video, Shorts, playlist, or Community Post ID in this link.',
       );
     }
-    return _inspectVideo(
+
+    final single = await _inspectVideo(
       url,
       videoId,
       cookiesPath: cookiesPath,
       existingMediaId: existingMediaId,
+    );
+
+    // If URL is a watch/Mix link with `?list=`, best-effort attach playlist items
+    if (isPlaylistOrMixUrl(url)) {
+      try {
+        final pl = await extractPlaylistVideos(
+          url,
+          maxItems: 20,
+          cookiesPath: cookiesPath,
+        );
+        if (pl != null && pl.videoUrls.length > 1) {
+          return single.copyWith(
+            itemCount: pl.videoUrls.length,
+            playlistVideoUrls: pl.videoUrls,
+          );
+        }
+      } catch (_) {}
+    }
+
+    return single;
+  }
+
+  Future<InspectResult> _inspectPlaylist(
+    String originalUrl, {
+    String? cookiesPath,
+    String? existingMediaId,
+  }) async {
+    final pl = await extractPlaylistVideos(
+      originalUrl,
+      maxItems: 50,
+      cookiesPath: cookiesPath,
+    );
+    if (pl == null || pl.videoUrls.isEmpty) {
+      throw Exception(
+        'No videos found in this YouTube playlist or Mix. It may be private or empty.',
+      );
+    }
+
+    final firstVideoId = _extractVideoId(pl.videoUrls.first);
+    if (firstVideoId == null) {
+      throw Exception('Could not read the first video ID in this playlist.');
+    }
+    final first = await _inspectVideo(
+      pl.videoUrls.first,
+      firstVideoId,
+      cookiesPath: cookiesPath,
+      existingMediaId: existingMediaId,
+    );
+    return first.copyWith(
+      url: originalUrl,
+      itemCount: pl.videoUrls.length,
+      playlistVideoUrls: pl.videoUrls,
+    );
+  }
+
+  /// Extracts video URLs from YouTube playlists, YouTube Music playlists,
+  /// and auto-generated YouTube Mixes (`list=RD...`, `RDAMVM...`, `OLAK5uy_...`, `PL...`).
+  /// Set [maxItems] to `0` to collect as many items as possible (up to 4 continuation pages).
+  Future<({String title, List<String> videoUrls})?> extractPlaylistVideos(
+    String url, {
+    int maxItems = 20,
+    String? cookiesPath,
+  }) async {
+    final uri = Uri.tryParse(url.trim());
+    final listId = uri?.queryParameters['list']?.trim() ?? '';
+    if (listId.isEmpty) return null;
+
+    final seedVideoId = _extractVideoId(url);
+    final cookie = await cookieHeaderForHost(cookiesPath, 'youtube.com');
+    final visitorData = await _getVisitorData();
+
+    final videoIds = <String>[];
+    String? title;
+
+    void addId(String? id) {
+      if (id == null) return;
+      final trimmed = id.trim();
+      if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(trimmed) &&
+          !videoIds.contains(trimmed)) {
+        videoIds.add(trimmed);
+      }
+    }
+
+    if (seedVideoId != null) addId(seedVideoId);
+
+    final targetLimit = maxItems > 0 ? maxItems : 200;
+
+    void walkNodes(dynamic node, {List<String>? outContinuations}) {
+      if (node is Map) {
+        if (title == null) {
+          final plObj = node['playlist'];
+          if (plObj is Map && plObj['title'] is String) {
+            final t = (plObj['title'] as String).trim();
+            if (t.isNotEmpty) title = t;
+          }
+        }
+        if (title == null) {
+          final hdr = node['playlistHeaderRenderer'] ??
+              node['musicDetailHeaderRenderer'];
+          if (hdr is Map) {
+            final t = _readText(hdr['title']);
+            if (t != null && t.trim().isNotEmpty) title = t.trim();
+          }
+        }
+
+        final panel = node['playlistPanelVideoRenderer'];
+        if (panel is Map) {
+          addId(panel['videoId']?.toString());
+        }
+        final pvr = node['playlistVideoRenderer'];
+        if (pvr is Map) {
+          addId(pvr['videoId']?.toString());
+        }
+        final mr = node['musicResponsiveListItemRenderer'];
+        if (mr is Map) {
+          final pItem = mr['playlistItemData'];
+          if (pItem is Map) {
+            addId(pItem['videoId']?.toString());
+          }
+          final nav = mr['overlay']?['musicItemThumbnailOverlayRenderer']
+              ?['content']?['musicPlayButtonRenderer']?['playNavigationEndpoint'];
+          if (nav is Map && nav['watchEndpoint'] is Map) {
+            addId(nav['watchEndpoint']['videoId']?.toString());
+          }
+        }
+        if (outContinuations != null) {
+          final cc = node['continuationCommand'];
+          if (cc is Map && cc['token'] is String) {
+            final tok = (cc['token'] as String).trim();
+            if (tok.isNotEmpty && !outContinuations.contains(tok)) {
+              outContinuations.add(tok);
+            }
+          }
+        }
+        for (final val in node.values) {
+          if (val is Map || val is List) {
+            walkNodes(val, outContinuations: outContinuations);
+          }
+        }
+      } else if (node is List) {
+        for (final item in node) {
+          if (item is Map || item is List) {
+            walkNodes(item, outContinuations: outContinuations);
+          }
+        }
+      }
+    }
+
+    final webHeaders = {
+      'Content-Type': 'application/json',
+      'User-Agent': kDesktopUserAgent,
+      'Accept-Language': 'en-US,en;q=0.9',
+      'Origin': 'https://www.youtube.com',
+      'Referer': 'https://www.youtube.com/',
+      'X-YouTube-Client-Name': '1',
+      'X-YouTube-Client-Version': _webClientVersion,
+      if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
+      if (cookie != null) 'Cookie': cookie,
+    };
+    final webContext = {
+      'client': {
+        'clientName': 'WEB',
+        'clientVersion': _webClientVersion,
+        'hl': 'en',
+        'gl': 'US',
+        if (visitorData != null) 'visitorData': visitorData,
+      },
+    };
+
+    // Stage 1: InnerTube /youtubei/v1/next (handles YouTube Mixes RD..., RDAMVM..., watch?v=...&list=...)
+    try {
+      final resp = await _dio.post<String>(
+        'https://www.youtube.com/youtubei/v1/next?prettyPrint=false',
+        data: jsonEncode({
+          'playlistId': listId,
+          if (seedVideoId != null) 'videoId': seedVideoId,
+          'context': webContext,
+        }),
+        options: Options(
+          responseType: ResponseType.plain,
+          receiveTimeout: const Duration(seconds: 15),
+          headers: webHeaders,
+        ),
+      );
+      if (resp.statusCode == 200 && resp.data != null && resp.data!.isNotEmpty) {
+        final decoded = jsonDecode(resp.data!);
+        walkNodes(decoded);
+      }
+    } catch (_) {}
+
+    // Stage 2: InnerTube /youtubei/v1/browse with VL<listId> (handles YT Music & regular PL... playlists)
+    if (videoIds.length < targetLimit) {
+      try {
+        final continuations = <String>[];
+        final resp = await _dio.post<String>(
+          'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false',
+          data: jsonEncode({
+            'browseId': listId.startsWith('VL') ? listId : 'VL$listId',
+            'context': webContext,
+          }),
+          options: Options(
+            responseType: ResponseType.plain,
+            receiveTimeout: const Duration(seconds: 15),
+            headers: webHeaders,
+          ),
+        );
+        if (resp.statusCode == 200 && resp.data != null && resp.data!.isNotEmpty) {
+          final decoded = jsonDecode(resp.data!);
+          walkNodes(decoded, outContinuations: continuations);
+        }
+
+        // Follow up to 4 continuation pages if more items are requested
+        var page = 0;
+        final usedTokens = <String>{};
+        while (page < 4 &&
+            videoIds.length < targetLimit &&
+            continuations.isNotEmpty) {
+          final token = continuations.removeAt(0);
+          if (!usedTokens.add(token)) continue;
+          page++;
+          final contResp = await _dio.post<String>(
+            'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false',
+            data: jsonEncode({
+              'continuation': token,
+              'context': webContext,
+            }),
+            options: Options(
+              responseType: ResponseType.plain,
+              receiveTimeout: const Duration(seconds: 15),
+              headers: webHeaders,
+            ),
+          );
+          if (contResp.statusCode == 200 &&
+              contResp.data != null &&
+              contResp.data!.isNotEmpty) {
+            final decoded = jsonDecode(contResp.data!);
+            walkNodes(decoded, outContinuations: continuations);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Stage 3: HTML fallback (parses ytInitialData + regex)
+    if (videoIds.length <= (seedVideoId != null ? 1 : 0)) {
+      try {
+        final pageUrl = seedVideoId != null
+            ? 'https://www.youtube.com/watch?v=$seedVideoId&list=$listId'
+            : 'https://www.youtube.com/playlist?list=$listId';
+        final resp = await _dio.get<String>(
+          pageUrl,
+          options: Options(
+            responseType: ResponseType.plain,
+            receiveTimeout: const Duration(seconds: 15),
+            headers: {
+              'User-Agent': kDesktopUserAgent,
+              'Accept-Language': 'en-US,en;q=0.9',
+              if (cookie != null) 'Cookie': cookie,
+            },
+          ),
+        );
+        final html = resp.data ?? '';
+        if (resp.statusCode == 200 && html.isNotEmpty) {
+          final jsonStr = extractBalancedJsonAfter(html, 'var ytInitialData =') ??
+              extractBalancedJsonAfter(html, 'window["ytInitialData"] =');
+          if (jsonStr != null) {
+            try {
+              walkNodes(jsonDecode(jsonStr));
+            } catch (_) {}
+          }
+          if (videoIds.length <= (seedVideoId != null ? 1 : 0)) {
+            for (final m in RegExp(
+              r'"playlist(?:Panel)?VideoRenderer":\{[^}]*?"videoId":"([A-Za-z0-9_-]{11})"',
+            ).allMatches(html)) {
+              addId(m.group(1));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (videoIds.isEmpty) return null;
+
+    final limited =
+        (maxItems > 0 && videoIds.length > maxItems)
+            ? videoIds.sublist(0, maxItems)
+            : videoIds;
+    final urls = limited
+        .map((id) => 'https://www.youtube.com/watch?v=$id')
+        .toList();
+
+    return (
+      title: (title != null && title!.trim().isNotEmpty)
+          ? title!.trim()
+          : 'YouTube Playlist',
+      videoUrls: urls,
     );
   }
 
@@ -647,6 +968,7 @@ class YoutubeExtractor {
     if (bestAudioUrl != null && sortedHeights.isNotEmpty) {
       for (final h in sortedHeights) {
         final stream = byHeight[h]!;
+        final w = (stream['width'] as num?)?.toInt();
         final vBytes = _streamSizeBytes(stream, durationSec);
         final totalBytes =
             vBytes != null ? vBytes + (bestAudioBytes ?? 0) : null;
@@ -671,6 +993,8 @@ class YoutubeExtractor {
             description: '$codecTag video + AAC audio (merged natively)',
             resolutionTag: '${h}p',
             badgeTag: badge,
+            width: w,
+            height: h,
             estimatedSizeBytes: totalBytes,
             estimatedSizeLabel:
                 totalBytes != null ? '~${formatBytes(totalBytes)}' : null,
@@ -684,6 +1008,7 @@ class YoutubeExtractor {
     } else if (progressiveMp4.isNotEmpty) {
       for (final stream in progressiveMp4) {
         final h = (stream['height'] as num?)?.toInt() ?? 360;
+        final w = (stream['width'] as num?)?.toInt();
         final vBytes = _streamSizeBytes(stream, durationSec);
         videoOptions.add(
           FormatOption(
@@ -693,6 +1018,8 @@ class YoutubeExtractor {
             description: 'Direct MP4 video + audio',
             resolutionTag: '${h}p',
             badgeTag: h >= 720 ? 'HD' : null,
+            width: w,
+            height: h,
             estimatedSizeBytes: vBytes,
             estimatedSizeLabel:
                 vBytes != null ? '~${formatBytes(vBytes)}' : null,
@@ -724,6 +1051,8 @@ class YoutubeExtractor {
           description: bestOpt.description,
           resolutionTag: bestOpt.resolutionTag,
           badgeTag: 'BEST',
+          width: bestOpt.width,
+          height: bestOpt.height,
           estimatedSizeBytes: bestOpt.estimatedSizeBytes,
           estimatedSizeLabel: bestOpt.estimatedSizeLabel,
           videoUrl: bestOpt.videoUrl,
@@ -747,6 +1076,7 @@ class YoutubeExtractor {
           description: 'Original AAC audio stream — instant download',
           resolutionTag: '${hqKbps}k',
           badgeTag: 'M4A',
+          bitrateKbps: hqKbps,
           estimatedSizeBytes: hqBytes,
           estimatedSizeLabel:
               hqBytes != null ? '~${formatBytes(hqBytes)}' : null,
@@ -768,6 +1098,7 @@ class YoutubeExtractor {
             description: 'Smaller AAC audio stream',
             resolutionTag: '${stdKbps}k',
             badgeTag: 'M4A',
+            bitrateKbps: stdKbps,
             estimatedSizeBytes: stdBytes,
             estimatedSizeLabel:
                 stdBytes != null ? '~${formatBytes(stdBytes)}' : null,
@@ -778,6 +1109,22 @@ class YoutubeExtractor {
         );
       }
     }
+
+    // Add Thumbnail / Cover Image option so YouTube also shows Video + Audio + Image
+    final thumbUrls = <String>[thumbUrl];
+    formats.add(
+      FormatOption(
+        id: 'original_images',
+        kind: 'image',
+        label: 'Thumbnail / Cover Image',
+        description: 'Save highest-resolution YouTube thumbnail',
+        resolutionTag: 'ORIG',
+        badgeTag: 'JPG',
+        fileExt: 'jpg',
+        customImageUrls: thumbUrls,
+        headers: const {'User-Agent': kDesktopUserAgent},
+      ),
+    );
 
     final site = detectSiteInfo(originalUrl);
     return InspectResult(
@@ -793,6 +1140,7 @@ class YoutubeExtractor {
       resolution: topResolution,
       itemCount: 1,
       existingMediaId: existingMediaId,
+      imageUrls: thumbUrls,
       downloadHeaders: streamHeaders,
       formats: formats,
     );

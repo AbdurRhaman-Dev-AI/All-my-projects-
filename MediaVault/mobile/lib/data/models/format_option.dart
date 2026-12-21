@@ -1,3 +1,5 @@
+import '../../core/utils/formatters.dart';
+
 class FormatOption {
   const FormatOption({
     required this.id,
@@ -13,6 +15,11 @@ class FormatOption {
     this.audioUrl,
     this.fileExt = 'mp4',
     this.headers = const {},
+    this.extractAudioOnly = false,
+    this.width,
+    this.height,
+    this.bitrateKbps,
+    this.customImageUrls,
   });
 
   final String id;
@@ -38,8 +45,90 @@ class FormatOption {
   /// Optional HTTP headers (User-Agent, Referer, Cookie) required by the CDN.
   final Map<String, String> headers;
 
+  /// When true, the native downloader downloads [videoUrl] and extracts its
+  /// audio track into a standalone `.m4a` file using Android MediaMuxer.
+  final bool extractAudioOnly;
+
+  /// Optional media dimensions and bitrate for clear resolution + size display.
+  final int? width;
+  final int? height;
+  final int? bitrateKbps;
+
+  /// Optional per-format image URLs (e.g. Original vs 736px vs 474px on Pinterest).
+  final List<String>? customImageUrls;
+
+  /// Human-readable spec line combining resolution/dimensions/bitrate + size.
+  String get displaySpecs {
+    final parts = <String>[];
+    if (width != null && height != null && width! > 0 && height! > 0) {
+      parts.add('$width×$height');
+    } else if (resolutionTag != null &&
+        resolutionTag!.isNotEmpty &&
+        resolutionTag != 'MP4' &&
+        resolutionTag != 'JPG' &&
+        resolutionTag != 'M4A' &&
+        resolutionTag != 'MP3' &&
+        resolutionTag != 'ORIG') {
+      parts.add(resolutionTag!);
+    }
+    if (bitrateKbps != null && bitrateKbps! > 0) {
+      parts.add('$bitrateKbps kbps');
+    }
+    if (estimatedSizeLabel != null && estimatedSizeLabel!.trim().isNotEmpty) {
+      parts.add(estimatedSizeLabel!.trim());
+    } else if (estimatedSizeBytes != null && estimatedSizeBytes! > 0) {
+      parts.add('~${formatBytes(estimatedSizeBytes)}');
+    } else {
+      parts.add('Size on download');
+    }
+    return parts.join(' · ');
+  }
+
+  FormatOption copyWith({
+    String? id,
+    String? kind,
+    String? label,
+    String? description,
+    String? resolutionTag,
+    String? badgeTag,
+    int? estimatedSizeBytes,
+    String? estimatedSizeLabel,
+    bool? available,
+    String? videoUrl,
+    String? audioUrl,
+    String? fileExt,
+    Map<String, String>? headers,
+    bool? extractAudioOnly,
+    int? width,
+    int? height,
+    int? bitrateKbps,
+    List<String>? customImageUrls,
+  }) {
+    return FormatOption(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      label: label ?? this.label,
+      description: description ?? this.description,
+      resolutionTag: resolutionTag ?? this.resolutionTag,
+      badgeTag: badgeTag ?? this.badgeTag,
+      estimatedSizeBytes: estimatedSizeBytes ?? this.estimatedSizeBytes,
+      estimatedSizeLabel: estimatedSizeLabel ?? this.estimatedSizeLabel,
+      available: available ?? this.available,
+      videoUrl: videoUrl ?? this.videoUrl,
+      audioUrl: audioUrl ?? this.audioUrl,
+      fileExt: fileExt ?? this.fileExt,
+      headers: headers ?? this.headers,
+      extractAudioOnly: extractAudioOnly ?? this.extractAudioOnly,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      bitrateKbps: bitrateKbps ?? this.bitrateKbps,
+      customImageUrls: customImageUrls ?? this.customImageUrls,
+    );
+  }
+
   factory FormatOption.fromJson(Map<String, dynamic> json) {
     final rawHeaders = json['headers'];
+    final rawCustomImgs = json['custom_image_urls'] as List?;
     return FormatOption(
       id: json['id'] as String? ?? 'best_mp4',
       kind: json['kind'] as String? ?? 'video',
@@ -56,6 +145,32 @@ class FormatOption {
       headers: rawHeaders is Map
           ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
           : const {},
+      extractAudioOnly: json['extract_audio_only'] as bool? ?? false,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      bitrateKbps: (json['bitrate_kbps'] as num?)?.toInt(),
+      customImageUrls: rawCustomImgs?.map((e) => e.toString()).toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind,
+        'label': label,
+        'description': description,
+        'resolution_tag': resolutionTag,
+        'badge_tag': badgeTag,
+        'estimated_size_bytes': estimatedSizeBytes,
+        'estimated_size_label': estimatedSizeLabel,
+        'available': available,
+        'video_url': videoUrl,
+        'audio_url': audioUrl,
+        'file_ext': fileExt,
+        'headers': headers,
+        'extract_audio_only': extractAudioOnly,
+        'width': width,
+        'height': height,
+        'bitrate_kbps': bitrateKbps,
+        if (customImageUrls != null) 'custom_image_urls': customImageUrls,
+      };
 }

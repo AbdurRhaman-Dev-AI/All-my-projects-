@@ -4,10 +4,10 @@ import '../../data/models/format_option.dart';
 import '../../data/models/inspect_result.dart';
 import 'cookie_helper.dart';
 
-/// Pure-Dart Facebook extractor (live-verified HTTP 200 + HTTP 206 MP4!):
-/// Resolves `/share/v/...`, `/share/r/...`, `/share/p/...`, `fb.watch/...`,
-/// `/reel/...`, `/watch/?v=...`, `/videos/...`, and photo posts directly from
-/// Facebook HTML JSON without Python or yt-dlp.
+/// Pure-Dart Facebook extractor supporting `/share/v/...`, `/share/r/...`,
+/// `/share/p/...`, `fb.watch/...`, `/reel/...`, `/watch/?v=...`, `/videos/...`,
+/// and photo posts. Parses embedded DASH manifests for multi-resolution video
+/// + separate AAC audio streams whenever Facebook exposes them.
 class FacebookExtractor {
   FacebookExtractor(this._dio);
 
@@ -47,7 +47,7 @@ class FacebookExtractor {
       if (cookie != null) 'Cookie': cookie,
     };
 
-    // Extract video URLs (HD & SD)
+    // Extract progressive video URLs (HD & SD)
     final hdUrl = _firstMatchUrl(html, const [
       r'"browser_native_hd_url":"([^"]+)"',
       r'"playable_url_quality_hd":"([^"]+)"',
@@ -61,14 +61,15 @@ class FacebookExtractor {
       r'"sd_src":"([^"]+)"',
     ]);
 
+    // Extract DASH multi-resolution representations + separate audio URL
+    final dash = _parseDashManifest(html);
+
     final ogImage = extractMetaContent(html, 'og:image');
     final ogTitle = extractMetaContent(html, 'og:title') ??
         _extractTitleTag(html) ??
         'Facebook Media';
     final ogDesc = extractMetaContent(html, 'og:description');
-    final ownerMatch = RegExp(
-      r'"ownerName":"([^"]+)"',
-    ).firstMatch(html);
+    final ownerMatch = RegExp(r'"ownerName":"([^"]+)"').firstMatch(html);
     final creator = ownerMatch != null
         ? decodeJsonUnicodeEscapes(ownerMatch.group(1)!)
         : _guessCreatorFromTitle(ogTitle);
@@ -77,22 +78,80 @@ class FacebookExtractor {
         : ogTitle.trim();
 
     final formats = <FormatOption>[];
-    if (hdUrl != null || sdUrl != null) {
-      final bestUrl = hdUrl ?? sdUrl!;
-      formats.add(
-        FormatOption(
-          id: 'best_mp4',
-          kind: 'video',
-          label: hdUrl != null ? 'Best MP4 (HD)' : 'Best MP4 (SD)',
-          description: 'Direct Facebook video stream',
-          resolutionTag: hdUrl != null ? 'HD' : 'SD',
-          badgeTag: 'BEST',
-          videoUrl: bestUrl,
-          fileExt: 'mp4',
-          headers: downloadHeaders,
-        ),
-      );
-      if (hdUrl != null && sdUrl != null && hdUrl != sdUrl) {
+    final hasVideo = hdUrl != null || sdUrl != null || dash.videos.isNotEmpty;
+
+    if (hasVideo) {
+      final bestProgressive = hdUrl ?? sdUrl;
+      if (bestProgressive != null) {
+        formats.add(
+          FormatOption(
+            id: 'best_mp4',
+            kind: 'video',
+            label: hdUrl != null ? 'Best MP4 (HD)' : 'Best MP4 (SD)',
+            description: 'Direct Facebook video stream',
+            resolutionTag: hdUrl != null ? '720p HD' : '360p SD',
+            badgeTag: 'BEST',
+            videoUrl: bestProgressive,
+            fileExt: 'mp4',
+            headers: downloadHeaders,
+          ),
+        );
+      }
+
+      // Add multi-resolution DASH streams (merged with DASH audio via MediaMuxer)
+      final addedHeights = <int>{};
+      if (dash.audioUrl != null && dash.videos.isNotEmpty) {
+        for (final v in dash.videos) {
+          final h = v.height ?? 0;
+          if (h > 0 && !addedHeights.add(h)) continue;
+          final badge = h >= 1080
+              ? 'FHD'
+              : h >= 720
+                  ? 'HD'
+                  : (h > 0 ? '${h}p' : 'MP4');
+          final resTag = v.label?.isNotEmpty == true
+              ? v.label!
+              : (h > 0 ? '${h}p' : 'HD');
+          if (formats.isEmpty) {
+            formats.add(
+              FormatOption(
+                id: 'best_mp4',
+                kind: 'video',
+                label: 'Best MP4 ($resTag)',
+                description: 'Facebook HD video + AAC audio',
+                resolutionTag: resTag,
+                badgeTag: 'BEST',
+                width: v.width,
+                height: v.height,
+                bitrateKbps: v.bitrateKbps,
+                videoUrl: v.url,
+                audioUrl: dash.audioUrl,
+                fileExt: 'mp4',
+                headers: downloadHeaders,
+              ),
+            );
+          }
+          formats.add(
+            FormatOption(
+              id: h > 0 ? 'mp4_${h}p' : 'mp4_dash_${addedHeights.length}',
+              kind: 'video',
+              label: resTag.endsWith('p') ? '$resTag MP4' : '$resTag Video',
+              description: 'Facebook video + AAC audio (merged natively)',
+              resolutionTag: resTag,
+              badgeTag: badge,
+              width: v.width,
+              height: v.height,
+              bitrateKbps: v.bitrateKbps,
+              videoUrl: v.url,
+              audioUrl: dash.audioUrl,
+              fileExt: 'mp4',
+              headers: downloadHeaders,
+            ),
+          );
+        }
+      }
+
+      if (hdUrl != null && !addedHeights.contains(720)) {
         formats.add(
           FormatOption(
             id: 'mp4_hd',
@@ -106,6 +165,8 @@ class FacebookExtractor {
             headers: downloadHeaders,
           ),
         );
+      }
+      if (sdUrl != null && sdUrl != hdUrl) {
         formats.add(
           FormatOption(
             id: 'mp4_sd',
@@ -113,6 +174,7 @@ class FacebookExtractor {
             label: 'SD MP4',
             description: 'Standard compact Facebook MP4',
             resolutionTag: 'SD',
+            badgeTag: 'SD',
             videoUrl: sdUrl,
             fileExt: 'mp4',
             headers: downloadHeaders,
@@ -120,6 +182,42 @@ class FacebookExtractor {
         );
       }
 
+      // Audio Only section: prefer direct DASH AAC, otherwise extract from best video
+      if (dash.audioUrl != null) {
+        formats.add(
+          FormatOption(
+            id: 'audio_m4a_hq',
+            kind: 'audio',
+            label: 'Audio Only (M4A)',
+            description: 'Direct AAC audio stream from Facebook',
+            resolutionTag: dash.audioBitrateKbps != null
+                ? '${dash.audioBitrateKbps} kbps'
+                : 'M4A',
+            badgeTag: 'M4A',
+            bitrateKbps: dash.audioBitrateKbps,
+            audioUrl: dash.audioUrl,
+            fileExt: 'm4a',
+            headers: downloadHeaders,
+          ),
+        );
+      } else if (bestProgressive != null) {
+        formats.add(
+          FormatOption(
+            id: 'audio_m4a_hq',
+            kind: 'audio',
+            label: 'Audio Only (M4A)',
+            description: 'Extract AAC audio track from Facebook video',
+            resolutionTag: 'M4A',
+            badgeTag: 'M4A',
+            videoUrl: bestProgressive,
+            fileExt: 'm4a',
+            extractAudioOnly: true,
+            headers: downloadHeaders,
+          ),
+        );
+      }
+
+      // Image section: Cover thumbnail
       final coverUrls = <String>[];
       if (ogImage != null && ogImage.startsWith('http')) {
         coverUrls.add(ogImage);
@@ -132,10 +230,17 @@ class FacebookExtractor {
             resolutionTag: 'ORIG',
             badgeTag: 'JPG',
             fileExt: 'jpg',
+            customImageUrls: coverUrls,
             headers: downloadHeaders,
           ),
         );
       }
+
+      final topRes = formats
+          .where((f) => f.kind == 'video')
+          .firstOrNull
+          ?.resolutionTag ??
+          (hdUrl != null ? 'HD' : 'SD');
 
       return InspectResult(
         url: url,
@@ -146,7 +251,7 @@ class FacebookExtractor {
         caption: caption.length > 500 ? caption.substring(0, 500) : caption,
         thumbnailUrl: ogImage,
         mediaType: 'video',
-        resolution: hdUrl != null ? 'HD' : 'SD',
+        resolution: topRes,
         itemCount: 1,
         existingMediaId: existingMediaId,
         imageUrls: coverUrls,
@@ -155,7 +260,7 @@ class FacebookExtractor {
       );
     }
 
-    // Fallback: Photo post extraction
+    // Fallback: Photo post extraction (no artificial cap)
     final photos = _extractPhotoUrls(html, ogImage);
     if (photos.isNotEmpty) {
       return InspectResult(
@@ -182,6 +287,7 @@ class FacebookExtractor {
             resolutionTag: 'ORIG',
             badgeTag: 'JPG',
             fileExt: 'jpg',
+            customImageUrls: photos,
             headers: downloadHeaders,
           ),
         ],
@@ -190,6 +296,89 @@ class FacebookExtractor {
 
     throw Exception(
       'Could not extract media from this Facebook link. If it is private or from a closed group, add cookies in Settings → Platform Cookies and retry.',
+    );
+  }
+
+  ({
+    List<({String url, int? width, int? height, int? bitrateKbps, String? label})>
+        videos,
+    String? audioUrl,
+    int? audioBitrateKbps,
+  }) _parseDashManifest(String html) {
+    final videos = <({
+      String url,
+      int? width,
+      int? height,
+      int? bitrateKbps,
+      String? label,
+    })>[];
+    String? audioUrl;
+    int? audioBitrateKbps;
+
+    try {
+      final manifestMatch = RegExp(
+        r'"dash_manifest"\s*:\s*"((?:\\.|[^"])+)"',
+      ).firstMatch(html);
+      if (manifestMatch == null) {
+        return (videos: videos, audioUrl: null, audioBitrateKbps: null);
+      }
+      final xml = unescapeHtmlEntities(
+        decodeJsonUnicodeEscapes(manifestMatch.group(1)!),
+      );
+      final repRegex = RegExp(
+        r'<Representation\b([^>]*)>(.*?)</Representation>',
+        dotAll: true,
+        caseSensitive: false,
+      );
+      for (final m in repRegex.allMatches(xml)) {
+        final attrs = m.group(1) ?? '';
+        final body = m.group(2) ?? '';
+        final baseMatch = RegExp(
+          r'<BaseURL>(.*?)</BaseURL>',
+          dotAll: true,
+          caseSensitive: false,
+        ).firstMatch(body);
+        if (baseMatch == null) continue;
+        final streamUrl = unescapeHtmlEntities(baseMatch.group(1)!.trim());
+        if (!streamUrl.startsWith('http')) continue;
+
+        final mime = RegExp(r'mimeType="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
+        final bw = int.tryParse(
+          RegExp(r'bandwidth="(\d+)"').firstMatch(attrs)?.group(1) ?? '',
+        );
+        final kbps = bw != null ? (bw / 1000).round() : null;
+
+        if (mime.startsWith('audio/')) {
+          if (audioUrl == null || (kbps ?? 0) > (audioBitrateKbps ?? 0)) {
+            audioUrl = streamUrl;
+            audioBitrateKbps = kbps;
+          }
+        } else if (mime.startsWith('video/')) {
+          final w = int.tryParse(
+            RegExp(r'width="(\d+)"').firstMatch(attrs)?.group(1) ?? '',
+          );
+          final h = int.tryParse(
+            RegExp(r'height="(\d+)"').firstMatch(attrs)?.group(1) ?? '',
+          );
+          final label = RegExp(r'FBQualityLabel="([^"]+)"')
+              .firstMatch(attrs)
+              ?.group(1);
+          videos.add((
+            url: streamUrl,
+            width: w,
+            height: h,
+            bitrateKbps: kbps,
+            label: label,
+          ));
+        }
+      }
+      videos.sort((a, b) => (b.height ?? 0).compareTo(a.height ?? 0));
+    } catch (_) {}
+
+    return (
+      videos: videos,
+      audioUrl: audioUrl,
+      audioBitrateKbps: audioBitrateKbps,
     );
   }
 
@@ -217,7 +406,6 @@ class FacebookExtractor {
         final decoded = decodeJsonUnicodeEscapes(raw);
         if (_isFullPhotoUrl(decoded) && !urls.contains(decoded)) {
           urls.add(decoded);
-          if (urls.length >= 10) return urls;
         }
       }
     }
@@ -230,7 +418,6 @@ class FacebookExtractor {
   bool _isFullPhotoUrl(String url) {
     final lower = url.toLowerCase();
     if (!lower.contains('scontent')) return false;
-    // Skip tiny avatars/emoji/icons
     if (lower.contains('p50x50') ||
         lower.contains('p40x40') ||
         lower.contains('p32x32') ||
