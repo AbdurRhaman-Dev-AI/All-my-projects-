@@ -71,7 +71,7 @@ jobs:
             Download **MediaVault-v3.0.0.apk** below (supports **both `arm64-v8a` and `armeabi-v7a`** Android devices, **100% standalone — no PC or server required**).
 
             ### What's New & Fixed in v3.0.0
-            - **Massive size reduction (under 30 MB!):** Completely replaced embedded Python `yt-dlp` + `FFmpeg` with pure-Dart native extractors and Android's built-in hardware **`MediaMuxer`** + R8 shrinking.
+            - **Massive size reduction (under 30 MB!):** Completely replaced embedded Python `yt-dlp` + `FFmpeg` with pure-Dart native extractors and Android's built-in hardware **`MediaMuxer`**.
             - **Instant link detection & feather-light UI:** Zero cold-start engine initialization, removed runtime font downloads (`google_fonts`), added `RepaintBoundary` & thumbnail caching, and throttled progress updates.
             - **YouTube Community Post Images fixed:** Downloads single images and multi-image carousels from `/post/Ugkx...` and `?lb=...` at full original resolution (`=s0`).
             - **YouTube Videos, Shorts & Audio fixed:** Fast InnerTube `IOS` client (H.264 + AAC) with parallel streaming downloads and <1s hardware `MediaMuxer` merging.
