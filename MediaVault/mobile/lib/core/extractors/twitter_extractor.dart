@@ -202,6 +202,38 @@ class TwitterExtractor {
       final res = (w != null && h != null && w > 0 && h > 0) ? '${w}x$h' : null;
 
       if (type == 'video' || type == 'gif') {
+        final rawVariants = m['variants'];
+        if (rawVariants is List && rawVariants.isNotEmpty) {
+          final parsedVariants = <({String url, int w, int h})>[];
+          for (final v in rawVariants) {
+            if (v is! Map) continue;
+            final ctype = (v['content_type']?.toString() ?? '').toLowerCase();
+            final vUrl = v['url']?.toString() ?? '';
+            if (vUrl.isEmpty || (ctype.isNotEmpty && ctype != 'video/mp4')) {
+              continue;
+            }
+            final dim = RegExp(r'/(\d+)x(\d+)/').firstMatch(vUrl);
+            final vw = dim != null ? (int.tryParse(dim.group(1)!) ?? 0) : 0;
+            final vh = dim != null ? (int.tryParse(dim.group(2)!) ?? 0) : 0;
+            if (!parsedVariants.any((e) => e.url == vUrl)) {
+              parsedVariants.add((url: vUrl, w: vw, h: vh));
+            }
+          }
+          parsedVariants.sort((a, b) => (b.w * b.h).compareTo(a.w * a.h));
+          if (parsedVariants.isNotEmpty) {
+            for (final pv in parsedVariants) {
+              final pvRes = (pv.w > 0 && pv.h > 0) ? '${pv.w}x${pv.h}' : res;
+              videoUrls.add((
+                url: pv.url,
+                thumb: thumb,
+                durationSec: dur != null && dur > 0 ? dur : null,
+                res: pvRes,
+                isGif: type == 'gif',
+              ));
+            }
+            continue;
+          }
+        }
         videoUrls.add((
           url: mediaUrl,
           thumb: thumb,

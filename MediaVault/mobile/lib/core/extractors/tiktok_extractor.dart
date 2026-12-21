@@ -56,6 +56,11 @@ class TikTokExtractor {
     final music = _absUrl(data['music']?.toString());
     final hdSize = (data['hd_size'] as num?)?.toInt();
     final sdSize = (data['size'] as num?)?.toInt();
+    final width = (data['width'] as num?)?.toInt();
+    final height = (data['height'] as num?)?.toInt();
+    final resDim = (width != null && height != null && width > 0 && height > 0)
+        ? '${width}x$height'
+        : null;
     final downloadHeaders = const {'User-Agent': kDesktopUserAgent};
 
     // Photo slideshow post
@@ -126,8 +131,10 @@ class TikTokExtractor {
               ? 'Best MP4 (HD No Watermark)'
               : 'Best MP4 (No Watermark)',
           description: 'Clean TikTok MP4 without watermark',
-          resolutionTag: hdPlay != null ? 'HD' : 'SD',
+          resolutionTag: resDim ?? (hdPlay != null ? 'HD' : 'SD'),
           badgeTag: 'BEST',
+          width: width,
+          height: height,
           estimatedSizeBytes: hdSize ?? sdSize,
           estimatedSizeLabel: (hdSize ?? sdSize) != null
               ? '~${formatBytes(hdSize ?? sdSize)}'

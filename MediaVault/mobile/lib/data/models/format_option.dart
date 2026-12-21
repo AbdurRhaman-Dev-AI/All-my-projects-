@@ -57,11 +57,42 @@ class FormatOption {
   /// Optional per-format image URLs (e.g. Original vs 736px vs 474px on Pinterest).
   final List<String>? customImageUrls;
 
-  /// Human-readable spec line combining resolution/dimensions/bitrate + size.
+  /// Clean aspect ratio string (e.g. `16:9`, `9:16`, `4:5`, `1:1`) derived
+  /// from [width] and [height], snapping near-standard ratios cleanly.
+  String? get aspectRatioLabel {
+    final w = width;
+    final h = height;
+    if (w == null || h == null || w <= 0 || h <= 0) return null;
+    final r = w / h;
+    const standards = <(double, String)>[
+      (16 / 9, '16:9'),
+      (9 / 16, '9:16'),
+      (4 / 5, '4:5'),
+      (5 / 4, '5:4'),
+      (1.0, '1:1'),
+      (4 / 3, '4:3'),
+      (3 / 4, '3:4'),
+      (2 / 3, '2:3'),
+      (3 / 2, '3:2'),
+      (21 / 9, '21:9'),
+    ];
+    for (final (ratio, label) in standards) {
+      if ((r - ratio).abs() / ratio <= 0.04) return label;
+    }
+    int gcd(int a, int b) => b == 0 ? a : gcd(b, a % b);
+    final g = gcd(w, h);
+    final rw = w ~/ g;
+    final rh = h ~/ g;
+    if (rw <= 32 && rh <= 32) return '$rw:$rh';
+    return '${r.toStringAsFixed(2)}:1';
+  }
+
+  /// Human-readable spec line combining resolution/dimensions/ratio/bitrate + size.
   String get displaySpecs {
     final parts = <String>[];
     if (width != null && height != null && width! > 0 && height! > 0) {
-      parts.add('$width×$height');
+      final ratio = aspectRatioLabel;
+      parts.add(ratio != null ? '$width×$height ($ratio)' : '$width×$height');
     } else if (resolutionTag != null &&
         resolutionTag!.isNotEmpty &&
         resolutionTag != 'MP4' &&

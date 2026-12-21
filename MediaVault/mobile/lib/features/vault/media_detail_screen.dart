@@ -30,7 +30,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
   bool _videoReady = false;
   int _carouselIndex = 0;
 
-  bool _exporting = false;
   bool _savingMeta = false;
 
   late List<String> _tags;
@@ -72,44 +71,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     _tagInput.dispose();
     _notesInput.dispose();
     super.dispose();
-  }
-
-  Future<void> _saveToDownloads({int? index}) async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      final files = _item.primaryFilePaths;
-      final single =
-          (index != null && index < files.length) ? files[index] : null;
-      final customUri = ref.read(settingsProvider).folderUriFor(_item.mediaType);
-      final saved = await ref
-          .read(localVaultRepositoryProvider)
-          .exportFilesToDownloads(
-            files,
-            mediaType: _item.mediaType,
-            customTreeUri: customUri,
-            indexOnlyPath: single,
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              saved.isNotEmpty
-                  ? 'Saved to ${saved.first}'
-                  : 'No files found to save.',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Save failed: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
   }
 
   Future<void> _shareMedia() async {
@@ -225,47 +186,63 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
 
           const SizedBox(height: 12),
 
-          // Primary Actions
+          // Auto-saved status banner (no manual save required)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.success.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.success.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: AppColors.success,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _savedLocationLabel(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.monoStyle(
+                      fontSize: 12,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Primary Actions (Share + Open Original)
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _exporting ? null : () => _saveToDownloads(),
-                  icon: _exporting
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.save_alt_rounded, size: 17),
-                  label: Text(
-                    files.length > 1 ? 'Save All' : 'Save to Downloads',
-                  ),
+                  onPressed: _shareMedia,
+                  icon: const Icon(Icons.share_rounded, size: 17),
+                  label: const Text('Share'),
                 ),
               ),
-              if (files.length > 1) ...[
-                const SizedBox(width: 6),
-                OutlinedButton(
-                  onPressed: _exporting
-                      ? null
-                      : () => _saveToDownloads(index: _carouselIndex),
-                  child: const Text('This'),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final uri = Uri.tryParse(_item.originalUrl);
+                    if (uri != null) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                  label: const Text('Open Original'),
                 ),
-              ],
-              const SizedBox(width: 6),
-              IconButton.outlined(
-                visualDensity: VisualDensity.compact,
-                onPressed: () async {
-                  final uri = Uri.tryParse(_item.originalUrl);
-                  if (uri != null) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-                tooltip: 'Open original link',
-                icon: const Icon(Icons.open_in_new_rounded, size: 17),
               ),
             ],
           ),
@@ -388,6 +365,18 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
         ],
       ),
     );
+  }
+
+  String _savedLocationLabel() {
+    final dest = _item.mediaType == 'audio'
+        ? 'Saved to Music'
+        : 'Saved to Gallery';
+    if (_item.exportedPaths.isNotEmpty) {
+      return '$dest · ${_item.exportedPaths.first}';
+    }
+    final fallbackFolder =
+        ref.read(settingsProvider).folderLabelFor(_item.mediaType);
+    return '$dest · $fallbackFolder';
   }
 
   void _addTag() {

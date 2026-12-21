@@ -17,7 +17,6 @@ class QueueJobCard extends StatelessWidget {
     this.onCancel,
     this.onRetry,
     this.onOpen,
-    this.onSaveToPhone,
     this.onRemove,
   });
 
@@ -27,7 +26,6 @@ class QueueJobCard extends StatelessWidget {
   final VoidCallback? onCancel;
   final VoidCallback? onRetry;
   final VoidCallback? onOpen;
-  final VoidCallback? onSaveToPhone;
   final VoidCallback? onRemove;
 
   Color _statusColor() {
@@ -253,14 +251,6 @@ class QueueJobCard extends StatelessWidget {
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
                       label: const Text('Open'),
                     ),
-                  if (job.exportedPaths.isEmpty && onSaveToPhone != null) ...[
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: onSaveToPhone,
-                      icon: const Icon(Icons.save_alt_rounded, size: 17),
-                      label: const Text('Save'),
-                    ),
-                  ],
                 ],
               ),
             ],

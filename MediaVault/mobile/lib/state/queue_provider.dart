@@ -290,7 +290,7 @@ class QueueNotifier extends Notifier<QueueState> {
       selected: selected,
       tags: tags,
       notes: notes,
-      autoExport: settings.autoExportToDownloads,
+      autoExport: true,
       customTreeUri: settings.folderUriFor(mediaKind),
     );
 
@@ -353,6 +353,7 @@ class QueueNotifier extends Notifier<QueueState> {
     }
 
     state = state.copyWith(jobs: [...created, ...state.jobs], clearError: true);
+    unawaited(vault.saveQueueHistory(state.jobs));
     unawaited(_processBatchInspections(created, formatId, tags));
     return created;
   }
@@ -397,7 +398,7 @@ class QueueNotifier extends Notifier<QueueState> {
             selected: selected,
             tags: tags,
             notes: '',
-            autoExport: settings.autoExportToDownloads,
+            autoExport: true,
             customTreeUri: settings.folderUriFor(mediaKind),
             createdAt: job.createdAt,
           );
@@ -536,7 +537,7 @@ class QueueNotifier extends Notifier<QueueState> {
       selected: selected,
       tags: original.tags,
       notes: original.notes,
-      autoExport: settings.autoExportToDownloads,
+      autoExport: true,
       customTreeUri: settings.folderUriFor(mediaKind),
       createdAt: original.createdAt,
     );

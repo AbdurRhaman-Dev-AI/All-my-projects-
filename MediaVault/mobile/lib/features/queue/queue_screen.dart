@@ -27,46 +27,6 @@ class QueueScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _exportJob(
-    BuildContext context,
-    WidgetRef ref,
-    QueueJob job,
-  ) async {
-    final mediaId = job.mediaId;
-    if (mediaId == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final all = await ref.read(localVaultRepositoryProvider).loadAll();
-      final item = all.where((x) => x.id == mediaId).firstOrNull;
-      if (item == null) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Item not found in Vault.')),
-        );
-        return;
-      }
-      final customUri =
-          ref.read(settingsProvider).folderUriFor(item.mediaType);
-      final saved = await ref
-          .read(localVaultRepositoryProvider)
-          .exportFilesToDownloads(
-            item.primaryFilePaths,
-            mediaType: item.mediaType,
-            customTreeUri: customUri,
-          );
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            saved.isNotEmpty
-                ? 'Saved to ${saved.first}'
-                : 'No files found to save.',
-          ),
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Save failed: $e')));
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final queue = ref.watch(queueProvider);
@@ -155,10 +115,6 @@ class QueueScreen extends ConsumerWidget {
                             : null,
                         onOpen: job.status == QueueStatus.completed
                             ? () => _openJobMedia(context, ref, job)
-                            : null,
-                        onSaveToPhone: (job.status == QueueStatus.completed &&
-                                job.exportedPaths.isEmpty)
-                            ? () => _exportJob(context, ref, job)
                             : null,
                         onRemove: !job.status.isActive
                             ? () => ref

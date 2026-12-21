@@ -53,10 +53,10 @@ jobs:
       - name: Prepare APK artifacts & verify both under 25 MB
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.2.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.2-armv7.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.2.3.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.2.3-armv7.apk
           ls -lh dist/
-          for f in dist/MediaVault-v3.2.2.apk dist/MediaVault-v3.2.2-armv7.apk; do
+          for f in dist/MediaVault-v3.2.3.apk dist/MediaVault-v3.2.3-armv7.apk; do
             SIZE=$(stat -c%s "$f")
             echo "$f bytes: $SIZE"
             if [ "$SIZE" -ge 26214400 ]; then
@@ -68,29 +68,33 @@ jobs:
       - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v3.2.2-apks
+          name: MediaVault-v3.2.3-apks
           path: MediaVault/mobile/dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mediavault-v3.2.2
-          name: MediaVault Android v3.2.2 (Under 15 MB + Auto-Save to Gallery + Home Batch)
+          tag_name: mediavault-v3.2.3
+          name: MediaVault Android v3.2.3 (~14 MB + Always-On Auto-Save + Full Feature Audit)
           body: |
-            ## MediaVault Android v3.2.2 — Ultra-Light (~14 MB!) & Auto-Save to Gallery/Music
+            ## MediaVault Android v3.2.3 — Ultra-Light (~14 MB) & Complete Audit Polish
             Pick the APK matching your phone (**100% standalone — no PC or server required**):
-            - **`MediaVault-v3.2.2.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones (~14.4 MB).
-            - **`MediaVault-v3.2.2-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones (~13.9 MB).
+            - **`MediaVault-v3.2.3.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for modern Android phones (~14.3 MB).
+            - **`MediaVault-v3.2.3-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones (~13.9 MB).
 
-            ### What's New & Fixed in v3.2.2
-            - **Under 25 MB (~14 MB!) Ultra-Light APKs:** Enabled `useLegacyPackaging = true` for compressed native libs, obfuscated AOT builds, stripped JVM/Kotlin metadata, and resized app icon (`475 KB → 79 KB`).
-            - **Auto-Save Straight to Gallery, Music & Files:** Fixed the silent `"null"` `custom_tree_uri` bug and switched default destinations to native Android MediaStore collections:
-              - **Videos** → `Movies/MediaVault` (shows immediately in Gallery & Files)
-              - **Images** → `Pictures/MediaVault` (shows immediately in Gallery & Files)
-              - **Audio** → `Music/MediaVault` (shows immediately in Music & Files)
-            - **No Redundant Save Step:** Completed Queue cards now show a clean green **Saved to Gallery / Music** badge with only **Open** (fallback **Save** appears only if auto-save fails).
-            - **Batch Download Moved to Home Screen:** Tap the new **Batch** pill button right in the **Vault** home header to queue YT Music / Mix playlists (up to 20 simultaneously).
-            - **UI Polish:** Fixed speed/ETA mid-unit line wrapping (`40.1 KB/s · ETA ...`) and tightened snackbar timing (`2s`) when jumping to Queue.
+            ### Full Feature Audit & Improvements in v3.2.3
+            - **Zero Manual Save Buttons Anywhere:** Removed manual **Save / Save All / This** buttons from Queue & Detail screens and made auto-save **Always On** in Settings. Every download auto-saves straight into:
+              - **Videos** → `Movies/MediaVault` (Gallery & Files)
+              - **Images / Carousels** → `Pictures/MediaVault` (Gallery & Files)
+              - **Audio** → `Music/MediaVault` (Music & Files)
+            - **Persisted Saved Paths in Vault Library:** `library.json` now stores `exported_paths` so Detail & Queue screens both show exact green **Saved to Gallery / Music** paths across restarts.
+            - **Aspect Ratio + Resolution + Real Size:** Format cards now display dimensions with clean aspect ratio (`1920×1080 (16:9)`, `1080×1920 (9:16)`, `4:5`, `1:1`) alongside real probed sizes.
+            - **Platform Completeness:**
+              - **Instagram:** Added `Audio Only (M4A)` & `Cover Image` to fallback/authenticated extractors.
+              - **X / Twitter:** Parses `variants` for multi-resolution MP4 choices + audio + cover.
+              - **TikTok:** Includes video `width`/`height` & aspect ratio when provided.
+              - **YouTube / YT Music / Mixes:** Home-screen **Batch** download (20 at once) with immediate queue history persistence on tap.
+              - **Facebook & Pinterest:** Full multi-res video, audio extraction, images, and carousels.
           files: |
-            MediaVault/mobile/dist/MediaVault-v3.2.2.apk
-            MediaVault/mobile/dist/MediaVault-v3.2.2-armv7.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.3.apk
+            MediaVault/mobile/dist/MediaVault-v3.2.3-armv7.apk

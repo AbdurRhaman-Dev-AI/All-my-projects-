@@ -341,7 +341,7 @@ class DownloadForegroundService : Service() {
             val imageUrls = jsonArrayToStrings(spec.optJSONArray("image_urls"))
             val caption = job.optString("caption", "MediaVault")
             val safeStem = buildSafeStem(caption, jobId)
-            val autoExport = spec.optBoolean("auto_export", true)
+            val autoExport = true
             val customTreeUri = spec.optCleanString("custom_tree_uri")
             val estimatedTotal = spec.optLong("estimated_size_bytes", 0L)
             val startedAtMs = System.currentTimeMillis()
@@ -706,6 +706,7 @@ class DownloadForegroundService : Service() {
                     if (dur > 0) put("duration", dur) else put("duration", JSONObject.NULL)
                     put("tags", job.optJSONArray("tags") ?: JSONArray())
                     put("notes", job.optString("notes", ""))
+                    put("exported_paths", JSONArray(exported))
                     put("created_at", isoNow())
                 }
                 DownloadRepository.appendLibraryItem(root, itemJson)

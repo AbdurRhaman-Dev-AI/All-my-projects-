@@ -274,14 +274,22 @@ class SettingsScreen extends ConsumerWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                SwitchListTile(
-                  value: settings.autoExportToDownloads,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setAutoExport(v),
+                const SizedBox(height: 8),
+                const ListTile(
+                  dense: true,
                   contentPadding: EdgeInsets.zero,
                   visualDensity: VisualDensity.compact,
-                  title: const Text('Auto-save to selected folders'),
-                  subtitle: const Text('Appears in Gallery & Files'),
+                  leading: Icon(
+                    Icons.check_circle_rounded,
+                    size: 19,
+                    color: AppColors.success,
+                  ),
+                  title: Text('Auto-save to Gallery, Music & Files'),
+                  subtitle: Text('No manual save step needed'),
+                  trailing: StatusPill(
+                    label: 'Always On',
+                    color: AppColors.success,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -333,7 +341,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           Center(
             child: Text(
-              'MediaVault Android · v3.2.2 · Lightweight Native Engine',
+              'MediaVault Android · v3.2.3 · Lightweight Native Engine',
               style: AppTheme.monoStyle(
                 fontSize: 11.5,
                 color: scheme.outline,

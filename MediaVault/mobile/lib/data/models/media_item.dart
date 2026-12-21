@@ -16,6 +16,7 @@ class MediaItem {
     this.thumbnailPath,
     this.resolution,
     this.duration,
+    this.exportedPaths = const [],
   });
 
   final String id;
@@ -34,6 +35,7 @@ class MediaItem {
   final List<String> tags;
   final String notes;
   final DateTime createdAt;
+  final List<String> exportedPaths;
 
   /// Primary media files excluding subtitle sidecars (.srt / .vtt).
   List<String> get primaryFilePaths {
@@ -67,6 +69,9 @@ class MediaItem {
       notes: json['notes'] as String? ?? '',
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
+      exportedPaths: (json['exported_paths'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 
@@ -87,12 +92,14 @@ class MediaItem {
         'tags': tags,
         'notes': notes,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'exported_paths': exportedPaths,
       };
 
   MediaItem copyWith({
     List<String>? tags,
     String? notes,
     String? thumbnailPath,
+    List<String>? exportedPaths,
   }) {
     return MediaItem(
       id: id,
@@ -111,6 +118,7 @@ class MediaItem {
       tags: tags ?? this.tags,
       notes: notes ?? this.notes,
       createdAt: createdAt,
+      exportedPaths: exportedPaths ?? this.exportedPaths,
     );
   }
 }

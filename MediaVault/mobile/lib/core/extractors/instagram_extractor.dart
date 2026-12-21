@@ -382,6 +382,18 @@ class InstagramExtractor {
               fileExt: 'mp4',
               headers: const {'User-Agent': kDiscordBotUserAgent},
             ),
+            FormatOption(
+              id: 'audio_m4a_hq',
+              kind: 'audio',
+              label: 'Audio Only (M4A)',
+              description: 'Extract audio track from Instagram video',
+              resolutionTag: 'M4A',
+              badgeTag: 'M4A',
+              videoUrl: finalUrl,
+              fileExt: 'm4a',
+              extractAudioOnly: true,
+              headers: const {'User-Agent': kDiscordBotUserAgent},
+            ),
           ],
         );
       }
@@ -457,6 +469,44 @@ class InstagramExtractor {
               : null);
 
       if (foundVideo != null && foundVideo.startsWith('http')) {
+        final coverUrls = ogImage != null ? [ogImage] : const <String>[];
+        final formats = <FormatOption>[
+          FormatOption(
+            id: 'best_mp4',
+            kind: 'video',
+            label: 'Best MP4',
+            description: 'Instagram video',
+            resolutionTag: 'HD',
+            badgeTag: 'BEST',
+            videoUrl: foundVideo,
+            fileExt: 'mp4',
+            headers: headers,
+          ),
+          FormatOption(
+            id: 'audio_m4a_hq',
+            kind: 'audio',
+            label: 'Audio Only (M4A)',
+            description: 'Extract audio track from Instagram video',
+            resolutionTag: 'M4A',
+            badgeTag: 'M4A',
+            videoUrl: foundVideo,
+            fileExt: 'm4a',
+            extractAudioOnly: true,
+            headers: headers,
+          ),
+          if (coverUrls.isNotEmpty)
+            FormatOption(
+              id: 'original_images',
+              kind: 'image',
+              label: 'Cover Image',
+              description: 'Save video thumbnail / cover photo',
+              resolutionTag: 'ORIG',
+              badgeTag: 'JPG',
+              fileExt: 'jpg',
+              customImageUrls: coverUrls,
+              headers: headers,
+            ),
+        ];
         return InspectResult(
           url: originalUrl,
           platform: 'instagram',
@@ -467,21 +517,9 @@ class InstagramExtractor {
           thumbnailUrl: ogImage,
           mediaType: 'video',
           existingMediaId: existingMediaId,
-          imageUrls: ogImage != null ? [ogImage] : const [],
+          imageUrls: coverUrls,
           downloadHeaders: headers,
-          formats: [
-            FormatOption(
-              id: 'best_mp4',
-              kind: 'video',
-              label: 'Best MP4',
-              description: 'Instagram video',
-              resolutionTag: 'HD',
-              badgeTag: 'BEST',
-              videoUrl: foundVideo,
-              fileExt: 'mp4',
-              headers: headers,
-            ),
-          ],
+          formats: formats,
         );
       }
 

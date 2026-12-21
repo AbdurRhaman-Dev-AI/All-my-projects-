@@ -298,5 +298,39 @@ void main() {
       final restored = QueueJob.fromJson(job.toJson());
       expect(restored.exportedPaths, ['Movies/MediaVault/Reel_exp_1.mp4']);
     });
+
+    test('MediaItem round-trips exportedPaths cleanly', () {
+      final item = MediaItem(
+        id: 'm1',
+        platform: 'youtube',
+        sourceDomain: 'youtube.com',
+        siteName: 'YouTube',
+        originalUrl: 'https://youtube.com/watch?v=abc',
+        creator: '@yt',
+        caption: 'Video',
+        mediaType: 'video',
+        filePaths: const ['/tmp/v.mp4'],
+        exportedPaths: const ['Movies/MediaVault/v.mp4'],
+        fileSize: 1024,
+        tags: const [],
+        notes: '',
+        createdAt: DateTime.utc(2026, 12, 22),
+      );
+      final restored = MediaItem.fromJson(item.toJson());
+      expect(restored.exportedPaths, ['Movies/MediaVault/v.mp4']);
+    });
+
+    test('FormatOption aspectRatioLabel computes standard ratios accurately', () {
+      const f169 = FormatOption(id: 'a', kind: 'video', label: '1080p', description: '', width: 1920, height: 1080);
+      const f916 = FormatOption(id: 'b', kind: 'video', label: 'Reel', description: '', width: 1080, height: 1920);
+      const f45 = FormatOption(id: 'c', kind: 'image', label: 'Post', description: '', width: 1080, height: 1350);
+      const f11 = FormatOption(id: 'd', kind: 'image', label: 'Sq', description: '', width: 1080, height: 1080);
+
+      expect(f169.aspectRatioLabel, '16:9');
+      expect(f169.displaySpecs, contains('1920×1080 (16:9)'));
+      expect(f916.aspectRatioLabel, '9:16');
+      expect(f45.aspectRatioLabel, '4:5');
+      expect(f11.aspectRatioLabel, '1:1');
+    });
   });
 }
