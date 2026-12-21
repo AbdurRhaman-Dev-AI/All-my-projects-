@@ -18,6 +18,8 @@ class InspectResult {
     this.itemCount = 1,
     this.subtitlesAvailable = false,
     this.existingMediaId,
+    this.imageUrls = const [],
+    this.downloadHeaders = const {},
   });
 
   final String url;
@@ -37,8 +39,16 @@ class InspectResult {
   final String? existingMediaId;
   final List<FormatOption> formats;
 
+  /// Full-resolution image URLs for single photos, carousels, and YT community posts.
+  final List<String> imageUrls;
+
+  /// Default HTTP headers for downloading streams/images belonging to this result.
+  final Map<String, String> downloadHeaders;
+
   factory InspectResult.fromJson(Map<String, dynamic> json) {
     final rawFormats = json['formats'] as List<dynamic>? ?? const [];
+    final rawImages = json['image_urls'] as List<dynamic>? ?? const [];
+    final rawHeaders = json['download_headers'];
     return InspectResult(
       url: json['url'] as String? ?? '',
       resolvedStreamUrl: json['resolved_stream_url'] as String?,
@@ -59,6 +69,10 @@ class InspectResult {
           .whereType<Map<String, dynamic>>()
           .map(FormatOption.fromJson)
           .toList(),
+      imageUrls: rawImages.map((e) => e.toString()).toList(),
+      downloadHeaders: rawHeaders is Map
+          ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
+          : const {},
     );
   }
 }

@@ -69,7 +69,7 @@ class _UrlIngestBarState extends State<UrlIngestBar> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
               decoration: const InputDecoration(
-                hintText: 'Paste any video or audio URL...',
+                hintText: 'Paste YouTube, IG, X, FB, or TikTok link...',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,

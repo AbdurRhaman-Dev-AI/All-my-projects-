@@ -4,21 +4,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/api_constants.dart';
 import '../core/platform/android_bridge.dart';
-import '../core/utils/ytdlp_parser.dart';
 import '../data/repositories/local_vault_repository.dart';
 
-enum EngineStatus { initializing, ready, updating, error }
+enum EngineStatus { ready, error }
 
 class SettingsState {
   const SettingsState({
     this.themeMode = ThemeMode.dark,
     this.defaultFormat = 'best_mp4',
     this.autoExportToDownloads = true,
-    this.engineStatus = EngineStatus.initializing,
-    this.ytdlpVersion,
-    this.ffmpegReady = false,
+    this.engineStatus = EngineStatus.ready,
     this.cookiesConfigured = false,
-    this.engineError,
     this.videoFolderUri,
     this.videoFolderLabel,
     this.audioFolderUri,
@@ -31,10 +27,7 @@ class SettingsState {
   final String defaultFormat;
   final bool autoExportToDownloads;
   final EngineStatus engineStatus;
-  final String? ytdlpVersion;
-  final bool ffmpegReady;
   final bool cookiesConfigured;
-  final String? engineError;
 
   final String? videoFolderUri;
   final String? videoFolderLabel;
@@ -72,11 +65,7 @@ class SettingsState {
     String? defaultFormat,
     bool? autoExportToDownloads,
     EngineStatus? engineStatus,
-    String? ytdlpVersion,
-    bool? ffmpegReady,
     bool? cookiesConfigured,
-    String? engineError,
-    bool clearEngineError = false,
     String? videoFolderUri,
     String? videoFolderLabel,
     bool clearVideoFolder = false,
@@ -93,11 +82,7 @@ class SettingsState {
       autoExportToDownloads:
           autoExportToDownloads ?? this.autoExportToDownloads,
       engineStatus: engineStatus ?? this.engineStatus,
-      ytdlpVersion: ytdlpVersion ?? this.ytdlpVersion,
-      ffmpegReady: ffmpegReady ?? this.ffmpegReady,
       cookiesConfigured: cookiesConfigured ?? this.cookiesConfigured,
-      engineError:
-          clearEngineError ? null : (engineError ?? this.engineError),
       videoFolderUri:
           clearVideoFolder ? null : (videoFolderUri ?? this.videoFolderUri),
       videoFolderLabel:
@@ -144,11 +129,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
       _ => ThemeMode.dark,
     };
 
-    Future.microtask(initEngine);
+    Future.microtask(_loadCookiesStatus);
     return SettingsState(
       themeMode: themeMode,
       defaultFormat: format,
       autoExportToDownloads: autoExport,
+      engineStatus: EngineStatus.ready,
       videoFolderUri: prefs.getString(_videoUriKey),
       videoFolderLabel: prefs.getString(_videoLabelKey),
       audioFolderUri: prefs.getString(_audioUriKey),
@@ -158,54 +144,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
     );
   }
 
-  Future<void> initEngine() async {
-    state = state.copyWith(
-      engineStatus: EngineStatus.initializing,
-      clearEngineError: true,
-    );
+  Future<void> _loadCookiesStatus() async {
     try {
       final hasCookies =
           await ref.read(localVaultRepositoryProvider).hasCookies();
-      final info = await AndroidBridge.instance.initEngine();
-      final ready = info['ready'] == true;
-      state = state.copyWith(
-        engineStatus: ready ? EngineStatus.ready : EngineStatus.error,
-        ytdlpVersion: info['version']?.toString(),
-        ffmpegReady: info['ffmpeg'] == true,
-        cookiesConfigured: hasCookies,
-        clearEngineError: ready,
-        engineError: ready ? null : 'On-device engine unavailable on this device.',
-      );
-    } catch (e) {
-      state = state.copyWith(
-        engineStatus: EngineStatus.error,
-        engineError: classifyYtdlpError(e.toString()),
-      );
-    }
-  }
-
-  Future<String> updateEngine() async {
-    state = state.copyWith(
-      engineStatus: EngineStatus.updating,
-      clearEngineError: true,
-    );
-    try {
-      final info = await AndroidBridge.instance.updateEngine();
-      final ver = info['version']?.toString();
-      state = state.copyWith(
-        engineStatus: EngineStatus.ready,
-        ytdlpVersion: ver,
-        clearEngineError: true,
-      );
-      return 'Updated yt-dlp to ${ver ?? "latest"}';
-    } catch (e) {
-      final clean = classifyYtdlpError(e.toString());
-      state = state.copyWith(
-        engineStatus: EngineStatus.ready,
-        engineError: clean,
-      );
-      throw Exception(clean);
-    }
+      state = state.copyWith(cookiesConfigured: hasCookies);
+    } catch (_) {}
   }
 
   Future<PickedFolder?> pickFolderFor(String mediaType) async {

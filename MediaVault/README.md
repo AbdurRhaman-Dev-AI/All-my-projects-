@@ -1,22 +1,24 @@
 <div align="center">
   <img src="mobile/assets/icon/app_icon.png" alt="MediaVault Logo" width="120" style="border-radius: 24px;" />
   <h1>MediaVault</h1>
-  <p><strong>Free, Open-Source Media Downloader &amp; Library (Standalone Android APK + PC Web/FastAPI App)</strong></p>
+  <p><strong>Free, Open-Source Media Downloader &amp; Library (Ultra-Light Standalone Android APK + PC Web/FastAPI App)</strong></p>
 </div>
 
-## Download Standalone Android App (v2.1.0 — No Server Required!)
-Install **MediaVault** directly on any Android phone (`arm64-v8a`). It embeds `yt-dlp` + `FFmpeg` + `QuickJS` inside the app via [`youtubedl-android`](https://github.com/JunkFood02/youtubedl-android), so it stays **online 24/7 on your phone's own Wi-Fi / 4G / 5G connection** — completely free, private, and open-source with **no PC or server needed**.
+## Download Standalone Android App (v3.0.0 — Under 30 MB, No Server Required!)
+Install **MediaVault** directly on any Android phone (`arm64-v8a` & `armeabi-v7a`, Android 7.0+). Powered by **pure-Dart native extractors** and Android's built-in hardware **`MediaMuxer`**, it detects links in under a second and stays **online 24/7 on your phone's own Wi-Fi / 4G / 5G connection** — completely free, private, and open-source with **no PC or server needed**.
 
-- **Latest APK (GitHub Releases):** [Download `MediaVault-v2.1.0.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v2.1.0/MediaVault-v2.1.0.apk)
-- **Release Notes:** [MediaVault Android v2.1.0](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v2.1.0)
+- **Latest APK (GitHub Releases):** [Download `MediaVault-v3.0.0.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v3.0.0/MediaVault-v3.0.0.apk)
+- **Release Notes:** [MediaVault Android v3.0.0](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v3.0.0)
 
-### Android Features
-- **Always Online (Standalone):** Works anywhere on mobile data or Wi-Fi with zero backend setup.
-- **Share Sheet Integration:** Share links from YouTube, Instagram, TikTok, Facebook, or X directly to **MediaVault**.
-- **Format Picker:** `Best MP4`, `1080p`, `720p`, `480p`, `MP3 320k/256k/128k`, optional subtitles, tags & notes.
-- **Built-in `yt-dlp` Updater:** Keep extractors fresh in one tap via **Settings → Update yt-dlp Engine**.
-- **Local Offline Vault & MediaStore Export:** Plays downloaded videos/audio offline and auto-saves to `Downloads/MediaVault/`.
-- **Optional Cookies:** Paste local `cookies.txt` in **Settings → Platform Cookies** for private or age-restricted posts (never leaves your phone).
+### Android Features (v3.0.0)
+- **Under 30 MB Universal APK:** Zero Python/FFmpeg bloat; works on both 32-bit and 64-bit ARM Android phones.
+- **YouTube Videos, Shorts, Audio & Community Post Images:** Parallel H.264 + AAC downloading with <1s native `MediaMuxer` merging, plus full-resolution (`=s0`) image & carousel extraction from `/post/Ugkx...` links.
+- **Instagram (No Login Required):** Public Reels, Videos, Photos, and Multi-Photo Carousels.
+- **X / Twitter:** Videos, GIFs (MP4), Photos, and Multi-Photo Carousels.
+- **Facebook:** `/share/v/...`, `/share/r/...`, `/share/p/...`, Reels, Watch, HD/SD MP4 videos, and photos.
+- **TikTok:** No-watermark HD/SD videos, MP3 audio, and photo slideshows.
+- **Custom Save Locations:** Separate Android SAF folder pickers for **Videos**, **Audio**, and **Images**.
+- **Share Sheet Integration & Offline Vault:** Share directly from any app, browse/play offline, and manage optional local `cookies.txt` for private posts.
 
 ---
 

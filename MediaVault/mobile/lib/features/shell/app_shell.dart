@@ -58,6 +58,14 @@ class _AppShellState extends ConsumerState<AppShell> {
       builder: (_) => InspectSheet(
         result: res,
         defaultFormat: defaultFormat,
+        folderLabelResolver: (mediaType) =>
+            ref.read(settingsProvider).folderLabelFor(mediaType),
+        onChangeFolder: (mediaType) async {
+          final picked = await ref
+              .read(settingsProvider.notifier)
+              .pickFolderFor(mediaType);
+          return picked?.label;
+        },
         onDownload: ({
           required formatId,
           required tags,

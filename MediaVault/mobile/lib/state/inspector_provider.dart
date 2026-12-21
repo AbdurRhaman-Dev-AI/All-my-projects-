@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/platform/android_bridge.dart';
+import '../core/extractors/cookie_helper.dart';
+import '../core/extractors/media_extractor_service.dart';
 import '../core/utils/formatters.dart';
-import '../core/utils/ytdlp_parser.dart';
 import '../data/models/inspect_result.dart';
 import 'settings_provider.dart';
 
@@ -60,14 +60,10 @@ class InspectorNotifier extends Notifier<InspectorState> {
       final vault = ref.read(localVaultRepositoryProvider);
       final cookiesPath =
           await vault.hasCookies() ? await vault.getCookiesPath() : null;
-      final rawJson = await AndroidBridge.instance.inspectUrlJson(
+      final existing = await vault.findByUrl(extracted);
+      final parsed = await MediaExtractorService.instance.inspect(
         extracted,
         cookiesPath: cookiesPath,
-      );
-      final existing = await vault.findByUrl(extracted);
-      final parsed = parseYtdlpInspectJson(
-        rawJson,
-        extracted,
         existingMediaId: existing?.id,
       );
 
@@ -80,7 +76,7 @@ class InspectorNotifier extends Notifier<InspectorState> {
     } catch (e) {
       state = state.copyWith(
         isInspecting: false,
-        error: classifyYtdlpError(e.toString()),
+        error: classifyExtractError(e),
       );
       return null;
     }

@@ -9,18 +9,6 @@ import '../../state/settings_provider.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _updateEngine(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final msg = await ref.read(settingsProvider.notifier).updateEngine();
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
-    }
-  }
-
   Future<void> _pickFolder(
     BuildContext context,
     WidgetRef ref,
@@ -64,7 +52,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Stored locally on your phone only. Paste Netscape cookies.txt for private or age-restricted Instagram / X posts. Leave empty to clear.',
+                'Stored locally on your phone only. Paste Netscape cookies.txt for private or age-restricted Instagram / Facebook / YouTube posts. Leave empty to clear.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -121,16 +109,6 @@ class SettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final (engineLabel, engineColor) = switch (settings.engineStatus) {
-      EngineStatus.ready => ('Ready', AppColors.success),
-      EngineStatus.initializing => ('Starting', AppColors.warning),
-      EngineStatus.updating => ('Updating', AppColors.primary),
-      EngineStatus.error => ('Error', AppColors.danger),
-    };
-
-    final isBusy = settings.engineStatus == EngineStatus.initializing ||
-        settings.engineStatus == EngineStatus.updating;
-
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -145,7 +123,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // On-Device Engine Card
+          // Slim Native Fast Engine Card
           GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,80 +132,30 @@ class SettingsScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'ON-DEVICE ENGINE',
+                      'NATIVE FAST ENGINE',
                       style: theme.textTheme.labelSmall?.copyWith(
                         letterSpacing: 0.7,
                         fontWeight: FontWeight.w600,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    StatusPill(label: engineLabel, color: engineColor),
+                    const StatusPill(label: 'Ready', color: AppColors.success),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Runs 100% locally with yt-dlp, FFmpeg, and QuickJS. No PC or cloud server required.',
+                  'Pure native extractors + Android hardware MediaMuxer. Instant link detection directly on your phone.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.4,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'yt-dlp: ${settings.ytdlpVersion ?? "bundled"}',
-                        style: AppTheme.monoStyle(
-                          fontSize: 11,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    StatusPill(
-                      label: settings.ffmpegReady ? 'FFmpeg Ready' : 'FFmpeg',
-                      color: settings.ffmpegReady
-                          ? AppColors.success
-                          : scheme.outline,
-                    ),
-                  ],
-                ),
-                if (settings.engineError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    settings.engineError!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: isBusy
-                        ? null
-                        : () => settings.engineStatus == EngineStatus.error
-                            ? ref.read(settingsProvider.notifier).initEngine()
-                            : _updateEngine(context, ref),
-                    icon: isBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.system_update_rounded, size: 18),
-                    label: Text(
-                      settings.engineStatus == EngineStatus.error
-                          ? 'Retry Engine Setup'
-                          : (settings.engineStatus == EngineStatus.updating
-                              ? 'Updating yt-dlp...'
-                              : 'Update yt-dlp Engine'),
-                    ),
+                const SizedBox(height: 10),
+                Text(
+                  'YouTube & Posts · Instagram · X · Facebook · TikTok',
+                  style: AppTheme.monoStyle(
+                    fontSize: 10.5,
+                    color: AppColors.secondary,
                   ),
                 ),
               ],
@@ -362,11 +290,13 @@ class SettingsScreen extends ConsumerWidget {
                       ('best_mp4', 'Best MP4'),
                       ('mp4_1080p', '1080p'),
                       ('mp4_720p', '720p'),
-                      ('audio_mp3_320', 'MP3 320k'),
+                      ('audio_m4a_hq', 'Audio HQ'),
                     ])
                       ChoiceChip(
                         label: Text(opt.$2),
-                        selected: settings.defaultFormat == opt.$1,
+                        selected: settings.defaultFormat == opt.$1 ||
+                            (opt.$1 == 'audio_m4a_hq' &&
+                                settings.defaultFormat.startsWith('audio_')),
                         onSelected: (_) => ref
                             .read(settingsProvider.notifier)
                             .setDefaultFormat(opt.$1),
@@ -385,7 +315,7 @@ class SettingsScreen extends ConsumerWidget {
             child: ListTile(
               leading: const Icon(Icons.cookie_outlined, size: 20),
               title: const Text('Platform Cookies'),
-              subtitle: const Text('Private / age-restricted posts'),
+              subtitle: const Text('Optional for private / restricted posts'),
               trailing: StatusPill(
                 label: settings.cookiesConfigured ? 'Loaded' : 'Not set',
                 color: settings.cookiesConfigured
@@ -399,7 +329,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'MediaVault Android · v2.1.0 · Standalone Open-Source',
+              'MediaVault Android · v3.0.0 · Fast Native Open-Source',
               style: AppTheme.monoStyle(
                 fontSize: 10,
                 color: scheme.outline,

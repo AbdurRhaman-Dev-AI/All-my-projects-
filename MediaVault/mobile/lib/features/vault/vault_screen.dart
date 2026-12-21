@@ -53,9 +53,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final res = await ref.read(inspectorProvider.notifier).inspect(rawUrl);
     if (!mounted || res == null) return;
 
-    final defaultFormat = ref.read(settingsProvider).defaultFormat;
-    final folderLabel =
-        ref.read(settingsProvider).folderLabelFor(res.mediaType);
+    final settings = ref.read(settingsProvider);
+    final defaultFormat = settings.defaultFormat;
 
     final queued = await showModalBottomSheet<bool>(
       context: context,
@@ -63,7 +62,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       builder: (_) => InspectSheet(
         result: res,
         defaultFormat: defaultFormat,
-        saveFolderLabel: folderLabel,
+        folderLabelResolver: (mediaType) =>
+            ref.read(settingsProvider).folderLabelFor(mediaType),
         onChangeFolder: (mediaType) async {
           final picked = await ref
               .read(settingsProvider.notifier)
@@ -114,8 +114,6 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
 
     final (dotColor, statusText) = switch (settings.engineStatus) {
       EngineStatus.ready => (AppColors.success, 'Ready'),
-      EngineStatus.updating => (AppColors.primary, 'Updating'),
-      EngineStatus.initializing => (AppColors.warning, 'Starting'),
       EngineStatus.error => (AppColors.danger, 'Error'),
     };
 

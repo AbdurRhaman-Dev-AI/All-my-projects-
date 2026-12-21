@@ -57,16 +57,24 @@ String humanizeFormatId(String formatId) {
   switch (formatId) {
     case 'best_mp4':
       return 'Best MP4';
+    case 'mp4_hd':
+      return 'HD MP4';
+    case 'mp4_sd':
+      return 'SD MP4';
     case 'original_images':
       return 'Original Images';
+    case 'audio_m4a_hq':
+      return 'Audio HQ (M4A)';
+    case 'audio_m4a_std':
+      return 'Audio Compact';
     case 'audio_mp3':
-      return 'MP3 192k';
+      return 'Audio (MP3)';
     case 'audio_mp3_320':
-      return 'MP3 320k';
+      return 'Audio HQ';
     case 'audio_mp3_256':
-      return 'MP3 256k';
+      return 'Audio 256k';
     case 'audio_mp3_128':
-      return 'MP3 128k';
+      return 'Audio 128k';
     default:
       return formatId.replaceFirst('mp4_', '').toUpperCase();
   }

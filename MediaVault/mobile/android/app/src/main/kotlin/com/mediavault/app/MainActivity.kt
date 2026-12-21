@@ -3,6 +3,10 @@ package com.mediavault.app
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,37 +15,27 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val shareChannelName = "com.mediavault.app/share"
     private val storageChannelName = "com.mediavault.app/storage"
-    private val engineChannelName = "com.mediavault.app/engine"
+    private val mediaChannelName = "com.mediavault.app/media"
     private val requestPickFolder = 4109
 
     private var shareChannel: MethodChannel? = null
-    private var engineChannel: MethodChannel? = null
     private var initialSharedText: String? = null
     private var pendingFolderResult: MethodChannel.Result? = null
 
     private val executor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    @Volatile
-    private var engineInitialized = false
-    private val initLock = Any()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,365 +116,154 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        engineChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, engineChannelName).apply {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mediaChannelName).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "initEngine" -> {
-                        executor.execute {
-                            try {
-                                ensureEngineInit()
-                                val ver = readSavedYtdlpVersion()
-                                mainHandler.post {
-                                    result.success(
-                                        mapOf(
-                                            "ready" to true,
-                                            "version" to ver,
-                                            "ffmpeg" to true
-                                        )
-                                    )
-                                }
-                            } catch (e: Exception) {
-                                mainHandler.post {
-                                    result.error(
-                                        "INIT_FAILED",
-                                        e.message ?: "Failed to initialize on-device yt-dlp engine.",
-                                        null
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    "updateEngine" -> {
-                        executor.execute {
-                            try {
-                                ensureEngineInit()
-                                val version = updateYtdlpDirect()
-                                mainHandler.post {
-                                    result.success(
-                                        mapOf(
-                                            "status" to "DONE",
-                                            "version" to version
-                                        )
-                                    )
-                                }
-                            } catch (e: Exception) {
-                                mainHandler.post {
-                                    result.error(
-                                        "UPDATE_FAILED",
-                                        e.message ?: "Could not download latest yt-dlp release.",
-                                        null
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    "inspectUrl" -> {
-                        val url = call.argument<String>("url")
-                        val cookiesPath = call.argument<String>("cookiesPath")
-                        if (url.isNullOrBlank()) {
-                            result.error("INVALID_ARGS", "url is required.", null)
+                    "muxVideoAudio" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        val audioPath = call.argument<String>("audioPath")
+                        val outputPath = call.argument<String>("outputPath")
+                        if (videoPath.isNullOrBlank() || audioPath.isNullOrBlank() || outputPath.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "videoPath, audioPath, and outputPath are required.", null)
                             return@setMethodCallHandler
                         }
                         executor.execute {
                             try {
-                                ensureEngineInit()
-                                val out = runInspectWithFallback(url, cookiesPath)
-                                mainHandler.post { result.success(out) }
+                                val merged = muxMp4(videoPath, audioPath, outputPath)
+                                mainHandler.post { result.success(merged) }
                             } catch (e: Exception) {
                                 mainHandler.post {
-                                    result.error(
-                                        "INSPECT_FAILED",
-                                        e.message ?: "Failed to inspect URL.",
-                                        null
-                                    )
+                                    result.error("MUX_FAILED", e.message ?: "Failed to merge video and audio.", null)
                                 }
                             }
                         }
                     }
-
-                    "downloadMedia" -> {
-                        val jobId = call.argument<String>("jobId") ?: ""
-                        val url = call.argument<String>("url") ?: ""
-                        val outputDir = call.argument<String>("outputDir") ?: ""
-                        val safeStem = call.argument<String>("safeStem") ?: "mediavault_item"
-                        val formatSelector = call.argument<String>("formatSelector") ?: "bv*+ba/b"
-                        val audioBitrate = call.argument<String>("audioBitrate")
-                        val downloadSubtitles = call.argument<Boolean>("downloadSubtitles") ?: false
-                        val cookiesPath = call.argument<String>("cookiesPath")
-
-                        if (jobId.isBlank() || url.isBlank() || outputDir.isBlank()) {
-                            result.error("INVALID_ARGS", "jobId, url, and outputDir are required.", null)
-                            return@setMethodCallHandler
-                        }
-
-                        executor.execute {
-                            try {
-                                ensureEngineInit()
-                                val outFolder = File(outputDir)
-                                if (!outFolder.exists()) outFolder.mkdirs()
-
-                                val qjsArg = qjsRuntimeArg()
-
-                                fun buildRequest(stage: Int): YoutubeDLRequest {
-                                    return YoutubeDLRequest(url).apply {
-                                        addOption("-o", "${outFolder.absolutePath}/$safeStem.%(ext)s")
-                                        addOption("--restrict-filenames")
-                                        addOption("--no-warnings")
-                                        addOption("--socket-timeout", 15)
-                                        addOption("--retries", 3)
-                                        addOption("--fragment-retries", 3)
-                                        addOption("--concurrent-fragments", 4)
-                                        if (qjsArg != null) {
-                                            addOption("--js-runtimes", qjsArg)
-                                            addOption("--remote-components", "ejs:github")
-                                        }
-                                        if (!cookiesPath.isNullOrBlank() && File(cookiesPath).exists()) {
-                                            addOption("--cookies", cookiesPath)
-                                        }
-                                        if (stage == 1) {
-                                            addOption("--extractor-args", "youtube:player_client=android_sdkless")
-                                            addOption("--no-cache-dir")
-                                        } else if (stage == 2) {
-                                            addOption("--no-cache-dir")
-                                        }
-
-                                        if (!audioBitrate.isNullOrBlank()) {
-                                            val audioFmt = if (stage == 2) {
-                                                "ba[protocol^=m3u8]/ba/b"
-                                            } else {
-                                                "ba/b"
-                                            }
-                                            addOption("-f", audioFmt)
-                                            addOption("-x")
-                                            addOption("--audio-format", "mp3")
-                                            addOption("--audio-quality", "${audioBitrate}K")
-                                        } else {
-                                            val vidFmt = if (stage == 2) {
-                                                "bv*[protocol^=m3u8]+ba[protocol^=m3u8]/b[protocol^=m3u8]/bv*+ba/b"
-                                            } else {
-                                                formatSelector
-                                            }
-                                            addOption("-f", vidFmt)
-                                            addOption(
-                                                "--format-sort",
-                                                if (stage == 2) "res,fps,proto:m3u8" else "res,fps"
-                                            )
-                                            addOption("--merge-output-format", "mp4")
-                                            if (downloadSubtitles) {
-                                                addOption("--write-subs")
-                                                addOption("--write-auto-subs")
-                                                addOption("--sub-langs", "en.*,en")
-                                                addOption("--sub-format", "srt/vtt/best")
-                                            }
-                                        }
-                                    }
-                                }
-
-                                val progressCallback: (Float, Long, String) -> Unit = { progress, eta, line ->
-                                    mainHandler.post {
-                                        engineChannel?.invokeMethod(
-                                            "onProgress",
-                                            mapOf(
-                                                "jobId" to jobId,
-                                                "percent" to progress.toDouble(),
-                                                "eta" to eta,
-                                                "line" to line
-                                            )
-                                        )
-                                    }
-                                }
-
-                                var lastError: Exception? = null
-                                var succeeded = false
-                                for (stage in 0..2) {
-                                    if (stage > 0) {
-                                        outFolder.listFiles()?.forEach { f ->
-                                            if (f.isFile) f.delete()
-                                        }
-                                    }
-                                    try {
-                                        YoutubeDL.execute(buildRequest(stage), jobId, progressCallback)
-                                        succeeded = true
-                                        break
-                                    } catch (e: YoutubeDLException) {
-                                        lastError = e
-                                        val msg = (e.message ?: "").lowercase()
-                                        val retryable = msg.contains("403") ||
-                                            msg.contains("forbidden") ||
-                                            msg.contains("sign in") ||
-                                            msg.contains("requested format") ||
-                                            msg.contains("drm") ||
-                                            msg.contains("nsig")
-                                        if (!retryable) throw e
-                                    }
-                                }
-                                if (!succeeded && lastError != null) throw lastError
-
-                                val produced = outFolder.listFiles()
-                                    ?.filter { it.isFile }
-                                    ?.sortedBy { it.name }
-                                    ?.map { it.absolutePath }
-                                    ?: emptyList()
-
-                                if (produced.isEmpty()) {
-                                    throw IllegalStateException("Download completed but no file was created.")
-                                }
-                                mainHandler.post { result.success(produced) }
-                            } catch (e: Exception) {
-                                mainHandler.post {
-                                    result.error(
-                                        "DOWNLOAD_FAILED",
-                                        e.message ?: "Download failed.",
-                                        null
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    "cancelDownload" -> {
-                        val jobId = call.argument<String>("jobId") ?: ""
-                        val destroyed = if (jobId.isNotBlank()) {
-                            YoutubeDL.destroyProcessById(jobId)
-                        } else {
-                            false
-                        }
-                        result.success(destroyed)
-                    }
-
                     else -> result.notImplemented()
                 }
             }
         }
     }
 
-    private fun qjsRuntimeArg(): String? {
-        val qjs = File(applicationContext.applicationInfo.nativeLibraryDir, "libqjs.so")
-        return if (qjs.exists()) "quickjs:${qjs.absolutePath}" else null
-    }
+    private fun muxMp4(videoPath: String, audioPath: String, outputPath: String): String {
+        val outFile = File(outputPath)
+        outFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+        if (outFile.exists()) outFile.delete()
 
-    private fun readSavedYtdlpVersion(): String {
-        val prefs = getSharedPreferences("mediavault_engine", MODE_PRIVATE)
-        val saved = prefs.getString("ytdlp_version", null)
-        if (!saved.isNullOrBlank()) return saved
-        return YoutubeDL.version(applicationContext) ?: "bundled"
-    }
+        val videoExtractor = MediaExtractor()
+        val audioExtractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
 
-    private fun updateYtdlpDirect(): String {
-        var currentUrl = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-        var conn: HttpURLConnection? = null
-        var hops = 0
-        var resolvedTag = "latest"
-
-        while (hops < 6) {
-            conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                connectTimeout = 15000
-                readTimeout = 30000
-                setRequestProperty("User-Agent", "MediaVault-Android/2.1.0")
-            }
-            val code = conn.responseCode
-            if (code in 300..399) {
-                val loc = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing Location header.")
-                currentUrl = loc
-                Regex("/download/([^/]+)/yt-dlp").find(loc)?.groupValues?.get(1)?.let {
-                    resolvedTag = it
-                }
-                hops++
-                continue
-            }
-            if (code != HttpURLConnection.HTTP_OK) {
-                conn.disconnect()
-                throw IllegalStateException("Download server returned HTTP $code.")
-            }
-            break
-        }
-
-        val activeConn = conn ?: throw IllegalStateException("Could not connect to yt-dlp release CDN.")
-        val tempFile = File(cacheDir, "yt-dlp.tmp")
         try {
-            activeConn.inputStream.use { input ->
-                FileOutputStream(tempFile).use { output ->
-                    input.copyTo(output)
-                }
+            videoExtractor.setDataSource(videoPath)
+            audioExtractor.setDataSource(audioPath)
+
+            val videoTrackIdx = findTrackIndex(videoExtractor, "video/")
+            val audioTrackIdx = findTrackIndex(audioExtractor, "audio/")
+            if (videoTrackIdx < 0) {
+                throw IllegalStateException("No video track found to merge.")
             }
+
+            videoExtractor.selectTrack(videoTrackIdx)
+            val videoFormat = videoExtractor.getTrackFormat(videoTrackIdx)
+
+            var audioFormat: MediaFormat? = null
+            if (audioTrackIdx >= 0) {
+                audioExtractor.selectTrack(audioTrackIdx)
+                audioFormat = audioExtractor.getTrackFormat(audioTrackIdx)
+            }
+
+            muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val outVideoTrack = muxer.addTrack(videoFormat)
+            val outAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
+
+            muxer.start()
+            muxerStarted = true
+
+            val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+            val bufferInfo = MediaCodec.BufferInfo()
+
+            copySamples(videoExtractor, muxer, outVideoTrack, buffer, bufferInfo)
+            if (outAudioTrack >= 0) {
+                copySamples(audioExtractor, muxer, outAudioTrack, buffer, bufferInfo)
+            }
+        } catch (e: Exception) {
+            if (outFile.exists()) outFile.delete()
+            throw e
         } finally {
-            activeConn.disconnect()
-        }
-
-        if (!tempFile.exists() || tempFile.length() < 500_000L) {
-            tempFile.delete()
-            throw IllegalStateException("Downloaded yt-dlp binary was incomplete.")
-        }
-
-        val ytdlpDir = File(applicationContext.noBackupFilesDir, "youtubedl-android/yt-dlp")
-        if (!ytdlpDir.exists()) ytdlpDir.mkdirs()
-        val target = File(ytdlpDir, "yt-dlp")
-        tempFile.copyTo(target, overwrite = true)
-        target.setExecutable(true, false)
-        tempFile.delete()
-
-        getSharedPreferences("mediavault_engine", MODE_PRIVATE)
-            .edit()
-            .putString("ytdlp_version", resolvedTag)
-            .apply()
-        return resolvedTag
-    }
-
-    private fun runInspectWithFallback(url: String, cookiesPath: String?): String {
-        val qjsArg = qjsRuntimeArg()
-        var lastError: Exception? = null
-
-        for (stage in 0..1) {
-            val request = YoutubeDLRequest(url).apply {
-                addOption("--dump-single-json")
-                addOption("--no-warnings")
-                addOption("--no-check-formats")
-                addOption("--no-playlist")
-                addOption("--socket-timeout", 15)
-                if (qjsArg != null) {
-                    addOption("--js-runtimes", qjsArg)
-                    addOption("--remote-components", "ejs:github")
+            try {
+                if (muxerStarted) {
+                    muxer?.stop()
                 }
-                if (stage == 1) {
-                    addOption("--extractor-args", "youtube:player_client=android_sdkless")
-                }
-                if (!cookiesPath.isNullOrBlank() && File(cookiesPath).exists()) {
-                    addOption("--cookies", cookiesPath)
-                }
+            } catch (_: Exception) {
             }
             try {
-                val response = YoutubeDL.execute(request)
-                val out = response.out?.trim() ?: ""
-                if (out.isNotEmpty()) return out
-                throw IllegalStateException(
-                    response.err?.takeIf { it.isNotBlank() }
-                        ?: "Could not extract media info from this link."
-                )
-            } catch (e: Exception) {
-                lastError = e
-                val msg = (e.message ?: "").lowercase()
-                val retryable = msg.contains("403") ||
-                    msg.contains("sign in") ||
-                    msg.contains("nsig") ||
-                    msg.contains("requested format")
-                if (!retryable) throw e
+                muxer?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                videoExtractor.release()
+            } catch (_: Exception) {
+            }
+            try {
+                audioExtractor.release()
+            } catch (_: Exception) {
             }
         }
-        throw lastError ?: IllegalStateException("Failed to inspect URL.")
+
+        if (!outFile.exists() || outFile.length() <= 0L) {
+            throw IllegalStateException("Merged video output file is empty.")
+        }
+        return outFile.absolutePath
     }
 
-    private fun ensureEngineInit() {
-        if (engineInitialized) return
-        synchronized(initLock) {
-            if (engineInitialized) return
-            YoutubeDL.init(applicationContext)
-            FFmpeg.init(applicationContext)
-            engineInitialized = true
+    private fun findTrackIndex(extractor: MediaExtractor, mimePrefix: String): Int {
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith(mimePrefix)) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    private fun copySamples(
+        extractor: MediaExtractor,
+        muxer: MediaMuxer,
+        outTrackIndex: Int,
+        buffer: ByteBuffer,
+        bufferInfo: MediaCodec.BufferInfo
+    ) {
+        var lastPts = 0L
+        var firstSample = true
+        while (true) {
+            buffer.clear()
+            val sampleSize = extractor.readSampleData(buffer, 0)
+            if (sampleSize < 0) break
+
+            var pts = extractor.sampleTime
+            if (pts < 0L) pts = lastPts
+            if (!firstSample && pts < lastPts) {
+                pts = lastPts
+            }
+            lastPts = pts
+            firstSample = false
+
+            val sampleFlags = extractor.sampleFlags
+            val codecFlags = if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                MediaCodec.BUFFER_FLAG_KEY_FRAME
+            } else {
+                0
+            }
+
+            bufferInfo.offset = 0
+            bufferInfo.size = sampleSize
+            bufferInfo.presentationTimeUs = pts
+            bufferInfo.flags = codecFlags
+
+            muxer.writeSampleData(outTrackIndex, buffer, bufferInfo)
+            extractor.advance()
         }
     }
 

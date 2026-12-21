@@ -38,11 +38,12 @@ class MediaGridCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final duration = formatDuration(item.duration);
 
-    return GlassCard(
-      padding: EdgeInsets.zero,
-      borderRadius: 18,
-      onTap: onTap,
-      child: Column(
+    return RepaintBoundary(
+      child: GlassCard(
+        padding: EdgeInsets.zero,
+        borderRadius: 18,
+        onTap: onTap,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -141,6 +142,7 @@ class MediaGridCard extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -150,8 +152,9 @@ class MediaGridCard extends StatelessWidget {
       if (path.startsWith('http://') || path.startsWith('https://')) {
         return CachedNetworkImage(
           imageUrl: path,
+          memCacheWidth: 420,
           fit: BoxFit.cover,
-          fadeInDuration: const Duration(milliseconds: 180),
+          fadeInDuration: const Duration(milliseconds: 140),
           placeholder: (_, __) => Container(color: fallbackColor),
           errorWidget: (_, __, ___) =>
               _PlaceholderArt(icon: _typeIcon, color: fallbackColor),
@@ -161,6 +164,7 @@ class MediaGridCard extends StatelessWidget {
       if (file.existsSync()) {
         return Image.file(
           file,
+          cacheWidth: 420,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) =>
               _PlaceholderArt(icon: _typeIcon, color: fallbackColor),

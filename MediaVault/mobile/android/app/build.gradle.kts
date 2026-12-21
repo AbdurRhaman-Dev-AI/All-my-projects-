@@ -21,17 +21,15 @@ android {
         versionName = flutter.versionName
 
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a"))
+            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
         }
     }
 
     packaging {
         jniLibs {
-            useLegacyPackaging = true
             excludes += setOf(
                 "lib/x86/**",
                 "lib/x86_64/**",
-                "lib/armeabi-v7a/**",
             )
         }
     }
@@ -39,8 +37,8 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -57,8 +55,6 @@ kotlin {
 
 dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }
 
 flutter {

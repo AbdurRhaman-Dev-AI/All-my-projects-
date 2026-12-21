@@ -15,12 +15,14 @@ class InspectSheet extends StatefulWidget {
     required this.defaultFormat,
     required this.onDownload,
     this.saveFolderLabel,
+    this.folderLabelResolver,
     this.onChangeFolder,
   });
 
   final InspectResult result;
   final String defaultFormat;
   final String? saveFolderLabel;
+  final String Function(String mediaType)? folderLabelResolver;
   final Future<String?> Function(String mediaType)? onChangeFolder;
   final Future<void> Function({
     required String formatId,
@@ -45,15 +47,43 @@ class _InspectSheetState extends State<InspectSheet> {
   @override
   void initState() {
     super.initState();
-    _folderLabel = widget.saveFolderLabel;
     final ids = widget.result.formats.map((f) => f.id).toSet();
     if (ids.contains(widget.defaultFormat)) {
       _selectedFormat = widget.defaultFormat;
+    } else if (widget.defaultFormat.startsWith('audio_')) {
+      final audio = widget.result.formats.where((f) => f.kind == 'audio');
+      _selectedFormat = audio.isNotEmpty
+          ? audio.first.id
+          : (widget.result.formats.isNotEmpty
+              ? widget.result.formats.first.id
+              : 'best_mp4');
     } else if (widget.result.formats.isNotEmpty) {
       _selectedFormat = widget.result.formats.first.id;
     } else {
       _selectedFormat = 'best_mp4';
     }
+    _folderLabel = _resolveFolderFor(_selectedFormat);
+  }
+
+  String _selectedKind(String formatId) {
+    final fmt =
+        widget.result.formats.where((f) => f.id == formatId).firstOrNull;
+    return fmt?.kind ?? widget.result.mediaType;
+  }
+
+  String? _resolveFolderFor(String formatId) {
+    final kind = _selectedKind(formatId);
+    if (widget.folderLabelResolver != null) {
+      return widget.folderLabelResolver!(kind);
+    }
+    return widget.saveFolderLabel;
+  }
+
+  void _selectFormat(String formatId) {
+    setState(() {
+      _selectedFormat = formatId;
+      _folderLabel = _resolveFolderFor(formatId);
+    });
   }
 
   @override
@@ -164,6 +194,13 @@ class _InspectSheetState extends State<InspectSheet> {
                                         formatDuration(widget.result.duration),
                                     uppercase: false,
                                   ),
+                                if (widget.result.itemCount > 1)
+                                  StatusPill(
+                                    label:
+                                        '${widget.result.itemCount} items',
+                                    color: AppColors.primary,
+                                    uppercase: false,
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -235,8 +272,7 @@ class _InspectSheetState extends State<InspectSheet> {
                         option: fmt,
                         selected: _selectedFormat == fmt.id,
                         submitting: _submitting,
-                        onSelect: () =>
-                            setState(() => _selectedFormat = fmt.id),
+                        onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
                       const SizedBox(height: 8),
@@ -247,7 +283,7 @@ class _InspectSheetState extends State<InspectSheet> {
                     const SizedBox(height: 14),
                     const _SectionLabel(
                       icon: Icons.music_note_outlined,
-                      text: 'Audio Only (MP3)',
+                      text: 'Audio Only',
                     ),
                     const SizedBox(height: 8),
                     for (final fmt in audioFormats) ...[
@@ -255,8 +291,7 @@ class _InspectSheetState extends State<InspectSheet> {
                         option: fmt,
                         selected: _selectedFormat == fmt.id,
                         submitting: _submitting,
-                        onSelect: () =>
-                            setState(() => _selectedFormat = fmt.id),
+                        onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
                       const SizedBox(height: 8),
@@ -275,24 +310,22 @@ class _InspectSheetState extends State<InspectSheet> {
                         option: fmt,
                         selected: _selectedFormat == fmt.id,
                         submitting: _submitting,
-                        onSelect: () =>
-                            setState(() => _selectedFormat = fmt.id),
+                        onSelect: () => _selectFormat(fmt.id),
                         onQuickDownload: () => _confirm(fmt.id),
                       ),
                       const SizedBox(height: 8),
                     ],
                   ],
 
-                  if (widget.result.mediaType == 'video') ...[
+                  if (widget.result.mediaType == 'video' &&
+                      widget.result.subtitlesAvailable) ...[
                     const SizedBox(height: 8),
                     SwitchListTile(
                       value: _downloadSubtitles,
                       onChanged: (v) => setState(() => _downloadSubtitles = v),
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Include subtitles (.srt / .vtt)'),
-                      subtitle: widget.result.subtitlesAvailable
-                          ? const Text('Subtitles detected for this video')
-                          : null,
+                      subtitle: const Text('Subtitles detected for this video'),
                     ),
                   ],
 
@@ -483,11 +516,13 @@ class _FormatRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final kindLabel = option.kind == 'audio'
-        ? 'MP3'
-        : option.kind == 'image'
-            ? 'IMG'
-            : 'MP4';
+    final kindLabel = option.fileExt.isNotEmpty
+        ? option.fileExt.toUpperCase()
+        : (option.kind == 'audio'
+            ? 'M4A'
+            : option.kind == 'image'
+                ? 'IMG'
+                : 'MP4');
 
     return InkWell(
       onTap: onSelect,

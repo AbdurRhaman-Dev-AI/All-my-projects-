@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Semantic design tokens: Black (#000000) + Vibe Purple (#AC58E9) + White (#FFFFFF).
 abstract final class AppColors {
@@ -35,7 +34,8 @@ abstract final class AppTheme {
     Color? color,
     double letterSpacing = 0.3,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    return TextStyle(
+      fontFamily: 'monospace',
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -87,9 +87,9 @@ abstract final class AppTheme {
       outlineVariant: border,
     );
 
-    final baseTextTheme = GoogleFonts.interTextTheme(
-      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-    ).apply(
+    final baseTextTheme =
+        (isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme)
+            .apply(
       bodyColor: text,
       displayColor: text,
     );
