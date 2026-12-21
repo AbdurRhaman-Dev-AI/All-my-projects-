@@ -40,26 +40,29 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
-      - name: Build Lightweight Standalone Release APK (arm64-v8a + armeabi-v7a)
-        run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm,android-arm64
+      - name: Build Split-ABI Release APKs (arm64-v8a + armeabi-v7a)
+        run: flutter build apk --release --split-per-abi --no-tree-shake-icons --target-platform android-arm,android-arm64
 
-      - name: Prepare APK artifact & verify size under 30 MB
+      - name: Prepare APK artifacts & verify both under 30 MB
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/MediaVault-v3.0.0.apk
-          SIZE=$(stat -c%s dist/MediaVault-v3.0.0.apk)
-          echo "APK size bytes: $SIZE"
-          ls -lh dist/MediaVault-v3.0.0.apk
-          if [ "$SIZE" -ge 31457280 ]; then
-            echo "ERROR: APK size ($SIZE bytes) exceeds 30 MB limit!"
-            exit 1
-          fi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MediaVault-v3.0.0.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MediaVault-v3.0.0-armv7.apk
+          ls -lh dist/
+          for f in dist/MediaVault-v3.0.0.apk dist/MediaVault-v3.0.0-armv7.apk; do
+            SIZE=$(stat -c%s "$f")
+            echo "$f bytes: $SIZE"
+            if [ "$SIZE" -ge 31457280 ]; then
+              echo "ERROR: $f ($SIZE bytes) exceeds 30 MB limit!"
+              exit 1
+            fi
+          done
 
-      - name: Upload APK workflow artifact
+      - name: Upload APK workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MediaVault-v3.0.0-apk
-          path: MediaVault/mobile/dist/MediaVault-v3.0.0.apk
+          name: MediaVault-v3.0.0-apks
+          path: MediaVault/mobile/dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -68,7 +71,9 @@ jobs:
           name: MediaVault Android v3.0.0 (Under 30 MB + Instant Extract + All Platforms Fixed)
           body: |
             ## MediaVault Android v3.0.0 — Fast Native Engine (Under 30 MB!)
-            Download **MediaVault-v3.0.0.apk** below (supports **both `arm64-v8a` and `armeabi-v7a`** Android devices, **100% standalone — no PC or server required**).
+            Pick the APK matching your phone (**100% standalone — no PC or server required**):
+            - **`MediaVault-v3.0.0.apk`** *(recommended)* — 64-bit (`arm64-v8a`), for almost all modern Android phones.
+            - **`MediaVault-v3.0.0-armv7.apk`** — 32-bit (`armeabi-v7a`), for older Android phones.
 
             ### What's New & Fixed in v3.0.0
             - **Massive size reduction (under 30 MB!):** Completely replaced embedded Python `yt-dlp` + `FFmpeg` with pure-Dart native extractors and Android's built-in hardware **`MediaMuxer`**.
@@ -80,4 +85,6 @@ jobs:
             - **Facebook fixed:** Supports `/share/v/...`, `/share/r/...`, `/share/p/...`, Reels, Watch, HD/SD MP4 videos, and photos.
             - **TikTok fixed:** No-watermark HD/SD videos, MP3 audio, and photo slideshows.
             - **Custom Save Folders:** Separate SAF folder pickers for **Videos**, **Audio**, and **Images** with dynamic destination preview.
-          files: MediaVault/mobile/dist/MediaVault-v3.0.0.apk
+          files: |
+            MediaVault/mobile/dist/MediaVault-v3.0.0.apk
+            MediaVault/mobile/dist/MediaVault-v3.0.0-armv7.apk
