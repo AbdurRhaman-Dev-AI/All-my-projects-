@@ -1,0 +1,64 @@
+import 'format_option.dart';
+
+class InspectResult {
+  const InspectResult({
+    required this.url,
+    required this.platform,
+    required this.sourceDomain,
+    required this.siteName,
+    required this.creator,
+    required this.caption,
+    required this.mediaType,
+    required this.formats,
+    this.resolvedStreamUrl,
+    this.referer,
+    this.thumbnailUrl,
+    this.duration,
+    this.resolution,
+    this.itemCount = 1,
+    this.subtitlesAvailable = false,
+    this.existingMediaId,
+  });
+
+  final String url;
+  final String? resolvedStreamUrl;
+  final String? referer;
+  final String platform;
+  final String sourceDomain;
+  final String siteName;
+  final String creator;
+  final String caption;
+  final String? thumbnailUrl;
+  final String mediaType; // video | image | carousel | audio
+  final int? duration;
+  final String? resolution;
+  final int itemCount;
+  final bool subtitlesAvailable;
+  final String? existingMediaId;
+  final List<FormatOption> formats;
+
+  factory InspectResult.fromJson(Map<String, dynamic> json) {
+    final rawFormats = json['formats'] as List<dynamic>? ?? const [];
+    return InspectResult(
+      url: json['url'] as String? ?? '',
+      resolvedStreamUrl: json['resolved_stream_url'] as String?,
+      referer: json['referer'] as String?,
+      platform: json['platform'] as String? ?? 'other',
+      sourceDomain: json['source_domain'] as String? ?? '',
+      siteName: json['site_name'] as String? ?? '',
+      creator: json['creator'] as String? ?? '@unknown',
+      caption: json['caption'] as String? ?? 'Untitled Media',
+      thumbnailUrl: json['thumbnail_url'] as String?,
+      mediaType: json['media_type'] as String? ?? 'video',
+      duration: (json['duration'] as num?)?.toInt(),
+      resolution: json['resolution'] as String?,
+      itemCount: (json['item_count'] as num?)?.toInt() ?? 1,
+      subtitlesAvailable: json['subtitles_available'] as bool? ?? false,
+      existingMediaId: json['existing_media_id'] as String?,
+      formats: rawFormats
+          .whereType<Map<String, dynamic>>()
+          .map(FormatOption.fromJson)
+          .toList(),
+    );
+  }
+}

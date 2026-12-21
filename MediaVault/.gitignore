@@ -1,0 +1,25 @@
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+backend/cookies.txt
+backend/.env
+.env
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Local storage & database
+storage/
+*.db
+
+# Flutter / Android build artifacts
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins*
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/hs_err_pid*.log
+*.log

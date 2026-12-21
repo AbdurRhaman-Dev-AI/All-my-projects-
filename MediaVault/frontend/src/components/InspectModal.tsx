@@ -207,6 +207,7 @@ export function InspectModal({
                 <img
                   src={data.thumbnail_url}
                   alt={data.caption}
+                  referrerPolicy="no-referrer"
                   className="aspect-[4/5] h-full w-full object-cover"
                 />
               ) : (

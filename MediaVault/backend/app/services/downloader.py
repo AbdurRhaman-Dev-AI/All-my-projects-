@@ -1,6 +1,7 @@
 import asyncio
 import re
 import shutil
+import subprocess
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ from typing import Any, Optional
 import httpx
 import yt_dlp
 
-from app.config import find_ffmpeg_executable, settings
+from app.config import detect_js_runtimes, find_ffmpeg_executable, settings
 from app.database import async_session_factory
 from app.models import MediaItem
 from app.schemas import BatchDownloadRequest, DownloadRequest, FormatPreset, MediaType, QueueJob
@@ -130,12 +131,17 @@ class DownloadManager:
                 None,
             )
             if video_file:
-                proc = await asyncio.create_subprocess_exec(
-                    ffmpeg_bin, "-y", "-i", str(video_file), "-ss", "00:00:01", "-vframes", "1", str(thumb_dest),
-                    stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.DEVNULL,
+                kwargs: dict[str, Any] = {}
+                if sys.platform == "win32":
+                    kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+                await asyncio.to_thread(
+                    subprocess.run,
+                    [ffmpeg_bin, "-y", "-i", str(video_file), "-ss", "00:00:01", "-vframes", "1", str(thumb_dest)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    **kwargs,
                 )
-                await proc.wait()
                 if thumb_dest.exists():
                     return f"thumbnails/{thumb_dest.name}"
 
@@ -177,14 +183,12 @@ class DownloadManager:
             cmd.extend(["--cookies-from-browser", settings.cookies_from_browser])
         cmd.append(url)
 
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr_b = await proc.communicate()
+        kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, **kwargs)
         if proc.returncode != 0:
-            raise RuntimeError(classify_error(stderr_b.decode("utf-8", errors="replace")))
+            raise RuntimeError(classify_error(proc.stderr.decode("utf-8", errors="replace")))
 
         files = [p for p in sorted(target_dir.rglob("*")) if p.is_file()]
         if not files:
@@ -241,7 +245,13 @@ class DownloadManager:
             "progress_hooks": [progress_hook],
             "format": FORMAT_SELECTORS.get(format_id, "bv*+ba/b"),
             "format_sort": ["res", "fps"],
+            "retries": 3,
+            "fragment_retries": 3,
         }
+
+        js_runtimes = detect_js_runtimes()
+        if js_runtimes:
+            ydl_opts["js_runtimes"] = js_runtimes
 
         if referer:
             ydl_opts["http_headers"] = {"Referer": referer}
@@ -272,8 +282,24 @@ class DownloadManager:
                 ydl_opts["subtitleslangs"] = ["en.*", "en"]
                 ydl_opts["subtitlesformat"] = "srt/vtt/best"
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+        except yt_dlp.utils.DownloadError as exc:
+            err_lower = str(exc).lower()
+            if "403" in err_lower or "forbidden" in err_lower:
+                for leftover in list(target_dir.iterdir()):
+                    if leftover.is_file():
+                        leftover.unlink(missing_ok=True)
+                retry_opts: dict[str, Any] = {
+                    **ydl_opts,
+                    "format_sort": ["res", "fps", "proto:m3u8"],
+                    "cachedir": False,
+                }
+                with yt_dlp.YoutubeDL(retry_opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+            else:
+                raise
 
         actual_files = [p for p in sorted(target_dir.iterdir()) if p.is_file()]
         return info or {}, actual_files
@@ -418,7 +444,8 @@ class DownloadManager:
         except Exception as exc:
             shutil.rmtree(target_dir, ignore_errors=True)
             job.status = "failed"
-            job.error = classify_error(str(exc))
+            raw_err = str(exc).strip() or f"{type(exc).__name__}: Download failed."
+            job.error = classify_error(raw_err)
             job.speed = None
             job.eta = None
 

@@ -113,15 +113,16 @@ async def pick_download_folder() -> dict[str, Optional[str]]:
         f"p = filedialog.askdirectory(initialdir={current!r}, title='Select Download Folder for MediaVault'); "
         "print(p or ''); r.destroy()"
     )
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-c",
-        script,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+    kwargs: dict[str, object] = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable, "-c", script],
+        capture_output=True,
+        **kwargs,
     )
-    stdout_b, _ = await proc.communicate()
-    chosen = stdout_b.decode("utf-8", errors="replace").strip()
+    chosen = proc.stdout.decode("utf-8", errors="replace").strip()
     if not chosen:
         return {"download_dir": None}
     saved = settings.save_user_settings(download_dir=chosen)
@@ -145,7 +146,8 @@ async def inspect_media_url(
         result.existing_media_id = existing_id
         return result
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        detail = str(exc).strip() or f"{type(exc).__name__}: Inspection failed."
+        raise HTTPException(status_code=400, detail=detail)
 
 
 @app.post("/api/download", response_model=QueueJob)

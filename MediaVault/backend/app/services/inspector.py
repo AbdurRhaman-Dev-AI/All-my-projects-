@@ -3,6 +3,7 @@ import html
 import http.cookiejar
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -10,7 +11,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from app.config import find_ffmpeg_executable, settings
+from app.config import detect_js_runtimes, find_ffmpeg_executable, settings
 from app.schemas import FormatOption, FormatPreset, InspectResponse, MediaType
 
 
@@ -121,17 +122,21 @@ def classify_error(raw_error: str) -> str:
 
 
 async def _run_cli_json(cmd: list[str], timeout: int = 35) -> tuple[int, str, str]:
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    def _run() -> subprocess.CompletedProcess[bytes]:
+        kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        return subprocess.run(cmd, capture_output=True, timeout=timeout, **kwargs)
+
     try:
-        stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
-        proc.kill()
+        proc = await asyncio.to_thread(_run)
+    except subprocess.TimeoutExpired:
         raise RuntimeError("Timed out while inspecting the URL. Please try again.")
-    return proc.returncode or 0, stdout_b.decode("utf-8", errors="replace"), stderr_b.decode("utf-8", errors="replace")
+    return (
+        proc.returncode or 0,
+        proc.stdout.decode("utf-8", errors="replace"),
+        proc.stderr.decode("utf-8", errors="replace"),
+    )
 
 
 def _extract_creator(info: dict[str, Any]) -> str:
@@ -407,6 +412,9 @@ async def _build_formats_from_info(media_type: MediaType, info: Optional[dict[st
 
 async def _inspect_with_ytdlp(url: str, referer: Optional[str] = None) -> Optional[dict[str, Any]]:
     base_cmd = [sys.executable, "-m", "yt_dlp", "--dump-single-json", "--no-warnings", "--no-check-formats"]
+    for rt_name, rt_cfg in detect_js_runtimes().items():
+        rt_path = rt_cfg.get("path")
+        base_cmd.extend(["--js-runtimes", f"{rt_name}:{rt_path}" if rt_path else rt_name])
     cookies = settings.resolved_cookies_file
     if cookies:
         base_cmd.extend(["--cookies", str(cookies)])
@@ -537,6 +545,20 @@ def _load_playwright_cookies() -> list[dict[str, Any]]:
 
 
 async def _playwright_scan_media(
+    url: str,
+    referer: Optional[str] = None,
+) -> tuple[list[str], Optional[str], Optional[str]]:
+    if sys.platform == "win32" and isinstance(asyncio.get_running_loop(), asyncio.SelectorEventLoop):
+        return await asyncio.to_thread(
+            lambda: asyncio.run(
+                _playwright_scan_media_impl(url, referer=referer),
+                loop_factory=asyncio.ProactorEventLoop,
+            )
+        )
+    return await _playwright_scan_media_impl(url, referer=referer)
+
+
+async def _playwright_scan_media_impl(
     url: str,
     referer: Optional[str] = None,
 ) -> tuple[list[str], Optional[str], Optional[str]]:

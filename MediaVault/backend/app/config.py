@@ -30,6 +30,20 @@ def find_ffmpeg_executable() -> Optional[str]:
     return None
 
 
+def detect_js_runtimes() -> dict[str, dict[str, str]]:
+    """Detect installed JS runtimes (deno, node, bun, quickjs) for yt-dlp EJS challenge solving."""
+    runtimes: dict[str, dict[str, str]] = {}
+    for name in ("deno", "node", "bun", "quickjs"):
+        found = shutil.which(name)
+        if found:
+            runtimes[name] = {"path": str(Path(found).resolve())}
+    if "node" not in runtimes:
+        win_node = Path("C:/Program Files/nodejs/node.exe")
+        if win_node.exists():
+            runtimes["node"] = {"path": str(win_node.resolve())}
+    return runtimes
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
@@ -38,7 +52,7 @@ class Settings(BaseSettings):
     )
 
     port: int = 8000
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001"
     cookies_file: Optional[str] = None
     cookies_from_browser: Optional[str] = None
     storage_dir: str = str(ROOT_DIR / "storage")

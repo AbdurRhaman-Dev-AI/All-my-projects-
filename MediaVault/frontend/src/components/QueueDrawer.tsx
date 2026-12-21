@@ -84,6 +84,7 @@ export function QueueDrawer({ open, jobs, onClose, onClearCompleted }: QueueDraw
                       <img
                         src={job.thumbnail_url}
                         alt={job.caption}
+                        referrerPolicy="no-referrer"
                         className="h-12 w-12 shrink-0 rounded-xl object-cover"
                       />
                     ) : (
