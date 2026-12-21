@@ -85,7 +85,7 @@ PlatformMeta resolvePlatformMeta(String platform, {String? siteName}) {
           : (platform.isNotEmpty ? platform : 'Web');
       return PlatformMeta(
         label: fallback,
-        color: const Color(0xFF5E5CE6),
+        color: const Color(0xFFAC58E9),
         icon: Icons.language_rounded,
       );
   }

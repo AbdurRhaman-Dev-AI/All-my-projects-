@@ -1,31 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Semantic design tokens matching the MediaVault Liquid Glass palette.
+/// Semantic design tokens: Black (#000000) + Vibe Purple (#AC58E9) + White (#FFFFFF).
 abstract final class AppColors {
-  static const Color primary = Color(0xFF0A84FF);
-  static const Color secondary = Color(0xFF5E5CE6);
+  static const Color primary = Color(0xFFAC58E9);
+  static const Color secondary = Color(0xFFC98BFF);
   static const Color success = Color(0xFF30D158);
   static const Color warning = Color(0xFFFF9F0A);
   static const Color danger = Color(0xFFFF453A);
 
-  // Dark palette
-  static const Color darkBackground = Color(0xFF131317);
-  static const Color darkSurface = Color(0xFF1B1B1F);
-  static const Color darkSurfaceElevated = Color(0xFF25252B);
-  static const Color darkBorder = Color(0x1FFFFFFF); // ~12% white
-  static const Color darkText = Color(0xFFE4E1E7);
-  static const Color darkTextMuted = Color(0xFFC0C6D6);
-  static const Color darkTextSubtle = Color(0xFF8B91A0);
+  // Dark palette (Pure Black + Vibe Purple + Pure White)
+  static const Color darkBackground = Color(0xFF000000);
+  static const Color darkSurface = Color(0xFF0D0C10);
+  static const Color darkSurfaceElevated = Color(0xFF17151D);
+  static const Color darkBorder = Color(0x22FFFFFF);
+  static const Color darkText = Color(0xFFFFFFFF);
+  static const Color darkTextMuted = Color(0xFFC8C3D4);
+  static const Color darkTextSubtle = Color(0xFF837D92);
 
-  // Light palette
-  static const Color lightBackground = Color(0xFFF6F7FA);
-  static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightSurfaceElevated = Color(0xFFF0F2F7);
-  static const Color lightBorder = Color(0x18000000); // ~9% black
-  static const Color lightText = Color(0xFF14151A);
-  static const Color lightTextMuted = Color(0xFF4A5060);
-  static const Color lightTextSubtle = Color(0xFF7B8294);
+  // Light palette (Pure White + Vibe Purple + Pure Black)
+  static const Color lightBackground = Color(0xFFFFFFFF);
+  static const Color lightSurface = Color(0xFFF7F4FC);
+  static const Color lightSurfaceElevated = Color(0xFFEFE9F8);
+  static const Color lightBorder = Color(0x18000000);
+  static const Color lightText = Color(0xFF000000);
+  static const Color lightTextMuted = Color(0xFF474254);
+  static const Color lightTextSubtle = Color(0xFF7B758A);
 }
 
 abstract final class AppTheme {
@@ -62,15 +62,15 @@ abstract final class AppTheme {
       primary: AppColors.primary,
       onPrimary: Colors.white,
       primaryContainer:
-          isDark ? const Color(0xFF133A63) : const Color(0xFFD9ECFF),
+          isDark ? const Color(0xFF2A1440) : const Color(0xFFF1E3FF),
       onPrimaryContainer:
-          isDark ? const Color(0xFFAAC7FF) : const Color(0xFF003B75),
+          isDark ? const Color(0xFFE3C2FF) : const Color(0xFF551A8B),
       secondary: AppColors.secondary,
-      onSecondary: Colors.white,
+      onSecondary: isDark ? Colors.black : Colors.white,
       secondaryContainer:
-          isDark ? const Color(0xFF28255E) : const Color(0xFFE4E3FF),
+          isDark ? const Color(0xFF1E132E) : const Color(0xFFF4EAFF),
       onSecondaryContainer:
-          isDark ? const Color(0xFFC2C1FF) : const Color(0xFF1C1878),
+          isDark ? const Color(0xFFE3C2FF) : const Color(0xFF551A8B),
       tertiary: AppColors.success,
       onTertiary: isDark ? const Color(0xFF003910) : Colors.white,
       error: isDark ? const Color(0xFFFFB4AB) : const Color(0xFFBA1A1A),
@@ -144,7 +144,7 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surface,
-        selectedColor: AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.14),
+        selectedColor: AppColors.primary.withValues(alpha: isDark ? 0.24 : 0.16),
         side: BorderSide(color: border),
         shape: const StadiumBorder(),
         labelStyle: baseTextTheme.labelMedium?.copyWith(
@@ -153,17 +153,17 @@ abstract final class AppTheme {
         ),
         secondaryLabelStyle: baseTextTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w600,
-          color: AppColors.primary,
+          color: isDark ? AppColors.secondary : AppColors.primary,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         labelPadding: const EdgeInsets.symmetric(horizontal: 6),
         showCheckmark: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
+        backgroundColor: isDark ? const Color(0xFF08070B) : AppColors.lightSurface,
         elevation: 0,
         height: 68,
-        indicatorColor: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.14),
+        indicatorColor: AppColors.primary.withValues(alpha: isDark ? 0.24 : 0.16),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -185,7 +185,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor:
-            isDark ? const Color(0xFF45464E) : const Color(0xFFC5C9D4),
+            isDark ? const Color(0xFF3E384D) : const Color(0xFFC9C1D6),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -217,7 +217,7 @@ abstract final class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark ? surfaceHigh : const Color(0xFF1F2128),
+        backgroundColor: isDark ? surfaceHigh : const Color(0xFF141219),
         contentTextStyle: baseTextTheme.bodySmall?.copyWith(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

@@ -1,39 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --mv-bg: #131317;
-  --mv-bg-radial-1: rgba(10, 132, 255, 0.14);
-  --mv-bg-radial-2: rgba(94, 92, 230, 0.12);
-  --mv-surface: rgba(31, 31, 35, 0.68);
-  --mv-surface-elevated: rgba(42, 41, 46, 0.78);
-  --mv-surface-lowest: #0e0e12;
-  --mv-text: #e4e1e7;
-  --mv-text-muted: #c0c6d6;
-  --mv-text-subtle: #8b91a0;
-  --mv-border: rgba(255, 255, 255, 0.11);
+  --mv-bg: #000000;
+  --mv-bg-radial-1: rgba(172, 88, 233, 0.16);
+  --mv-bg-radial-2: rgba(142, 54, 207, 0.12);
+  --mv-surface: rgba(13, 12, 16, 0.78);
+  --mv-surface-elevated: rgba(23, 21, 29, 0.86);
+  --mv-surface-lowest: #050507;
+  --mv-text: #ffffff;
+  --mv-text-muted: #c8c3d4;
+  --mv-text-subtle: #837d92;
+  --mv-border: rgba(255, 255, 255, 0.13);
   --mv-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
-  --mv-primary: #0a84ff;
-  --mv-primary-soft: #aac7ff;
-  --mv-secondary: #5e5ce6;
+  --mv-primary: #ac58e9;
+  --mv-primary-soft: #d9a7ff;
+  --mv-secondary: #8e36cf;
   --mv-tertiary: #30d158;
   --mv-error: #ffb4ab;
 }
 
 html.light {
-  --mv-bg: #f2f4f8;
-  --mv-bg-radial-1: rgba(0, 122, 255, 0.12);
-  --mv-bg-radial-2: rgba(88, 86, 214, 0.09);
-  --mv-surface: rgba(255, 255, 255, 0.72);
-  --mv-surface-elevated: rgba(255, 255, 255, 0.88);
-  --mv-surface-lowest: #e7ebf2;
-  --mv-text: #111827;
-  --mv-text-muted: #374151;
-  --mv-text-subtle: #6b7280;
-  --mv-border: rgba(15, 23, 42, 0.1);
-  --mv-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
-  --mv-primary: #007aff;
-  --mv-primary-soft: #005db8;
-  --mv-secondary: #5856d6;
+  --mv-bg: #ffffff;
+  --mv-bg-radial-1: rgba(172, 88, 233, 0.11);
+  --mv-bg-radial-2: rgba(201, 139, 255, 0.09);
+  --mv-surface: rgba(247, 244, 252, 0.82);
+  --mv-surface-elevated: rgba(255, 255, 255, 0.94);
+  --mv-surface-lowest: #efe9f8;
+  --mv-text: #000000;
+  --mv-text-muted: #474254;
+  --mv-text-subtle: #7b758a;
+  --mv-border: rgba(0, 0, 0, 0.1);
+  --mv-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+  --mv-primary: #ac58e9;
+  --mv-primary-soft: #6f2aa8;
+  --mv-secondary: #8e36cf;
   --mv-tertiary: #28cd41;
   --mv-error: #dc2626;
 }
@@ -54,7 +54,7 @@ body {
   backdrop-filter: blur(28px) saturate(160%);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   border: 1px solid var(--mv-border);
-  box-shadow: var(--mv-rim), 0 12px 32px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--mv-rim), 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 
 .liquid-glass-elevated {
@@ -62,7 +62,7 @@ body {
   backdrop-filter: blur(36px) saturate(180%);
   -webkit-backdrop-filter: blur(36px) saturate(180%);
   border: 1px solid var(--mv-border);
-  box-shadow: var(--mv-rim), 0 24px 64px rgba(0, 0, 0, 0.38);
+  box-shadow: var(--mv-rim), 0 24px 64px rgba(0, 0, 0, 0.44);
 }
 
 .font-mono-meta {
@@ -70,5 +70,5 @@ body {
 }
 
 .progress-bloom {
-  box-shadow: 0 0 10px rgba(10, 132, 255, 0.65);
+  box-shadow: 0 0 10px rgba(172, 88, 233, 0.7);
 }
