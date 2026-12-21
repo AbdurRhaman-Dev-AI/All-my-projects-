@@ -53,9 +53,15 @@ class QueueScreen extends ConsumerWidget {
         );
         return;
       }
+      final customUri =
+          ref.read(settingsProvider).folderUriFor(item.mediaType);
       final saved = await ref
           .read(localVaultRepositoryProvider)
-          .exportFilesToDownloads(item.primaryFilePaths);
+          .exportFilesToDownloads(
+            item.primaryFilePaths,
+            mediaType: item.mediaType,
+            customTreeUri: customUri,
+          );
       messenger.showSnackBar(
         SnackBar(
           content: Text(

@@ -92,7 +92,16 @@ const Map<String, int> _defaultTierKbps = {
 }
 
 String classifyYtdlpError(String raw) {
-  final msg = raw.trim();
+  var msg = raw.trim();
+  // Strip Flutter PlatformException(...) wrapper for clean user-readable errors
+  final platformMatch = RegExp(
+    r'^PlatformException\([^,]+,\s*(.*?)(?:,\s*null,\s*null\))?$',
+    dotAll: true,
+  ).firstMatch(msg);
+  if (platformMatch != null && platformMatch.group(1) != null) {
+    msg = platformMatch.group(1)!.trim();
+    if (msg.endsWith(')')) msg = msg.substring(0, msg.length - 1).trim();
+  }
   final lower = msg.toLowerCase();
 
   if (lower.contains('login') ||

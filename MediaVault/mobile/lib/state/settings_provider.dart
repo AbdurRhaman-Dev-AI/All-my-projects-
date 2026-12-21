@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/api_constants.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/utils/ytdlp_parser.dart';
 import '../data/repositories/local_vault_repository.dart';
 
 enum EngineStatus { initializing, ready, updating, error }
@@ -18,6 +19,12 @@ class SettingsState {
     this.ffmpegReady = false,
     this.cookiesConfigured = false,
     this.engineError,
+    this.videoFolderUri,
+    this.videoFolderLabel,
+    this.audioFolderUri,
+    this.audioFolderLabel,
+    this.imageFolderUri,
+    this.imageFolderLabel,
   });
 
   final ThemeMode themeMode;
@@ -29,6 +36,37 @@ class SettingsState {
   final bool cookiesConfigured;
   final String? engineError;
 
+  final String? videoFolderUri;
+  final String? videoFolderLabel;
+  final String? audioFolderUri;
+  final String? audioFolderLabel;
+  final String? imageFolderUri;
+  final String? imageFolderLabel;
+
+  String? folderUriFor(String mediaType) {
+    switch (mediaType.toLowerCase()) {
+      case 'audio':
+        return audioFolderUri;
+      case 'image':
+      case 'carousel':
+        return imageFolderUri;
+      default:
+        return videoFolderUri;
+    }
+  }
+
+  String folderLabelFor(String mediaType) {
+    switch (mediaType.toLowerCase()) {
+      case 'audio':
+        return audioFolderLabel ?? 'Downloads/MediaVault/Audio';
+      case 'image':
+      case 'carousel':
+        return imageFolderLabel ?? 'Downloads/MediaVault/Images';
+      default:
+        return videoFolderLabel ?? 'Downloads/MediaVault/Videos';
+    }
+  }
+
   SettingsState copyWith({
     ThemeMode? themeMode,
     String? defaultFormat,
@@ -39,6 +77,15 @@ class SettingsState {
     bool? cookiesConfigured,
     String? engineError,
     bool clearEngineError = false,
+    String? videoFolderUri,
+    String? videoFolderLabel,
+    bool clearVideoFolder = false,
+    String? audioFolderUri,
+    String? audioFolderLabel,
+    bool clearAudioFolder = false,
+    String? imageFolderUri,
+    String? imageFolderLabel,
+    bool clearImageFolder = false,
   }) {
     return SettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -51,6 +98,18 @@ class SettingsState {
       cookiesConfigured: cookiesConfigured ?? this.cookiesConfigured,
       engineError:
           clearEngineError ? null : (engineError ?? this.engineError),
+      videoFolderUri:
+          clearVideoFolder ? null : (videoFolderUri ?? this.videoFolderUri),
+      videoFolderLabel:
+          clearVideoFolder ? null : (videoFolderLabel ?? this.videoFolderLabel),
+      audioFolderUri:
+          clearAudioFolder ? null : (audioFolderUri ?? this.audioFolderUri),
+      audioFolderLabel:
+          clearAudioFolder ? null : (audioFolderLabel ?? this.audioFolderLabel),
+      imageFolderUri:
+          clearImageFolder ? null : (imageFolderUri ?? this.imageFolderUri),
+      imageFolderLabel:
+          clearImageFolder ? null : (imageFolderLabel ?? this.imageFolderLabel),
     );
   }
 }
@@ -65,6 +124,12 @@ final localVaultRepositoryProvider = Provider<LocalVaultRepository>((ref) {
 
 class SettingsNotifier extends Notifier<SettingsState> {
   static const _autoExportKey = 'mv_auto_export_downloads';
+  static const _videoUriKey = 'mv_video_folder_uri';
+  static const _videoLabelKey = 'mv_video_folder_label';
+  static const _audioUriKey = 'mv_audio_folder_uri';
+  static const _audioLabelKey = 'mv_audio_folder_label';
+  static const _imageUriKey = 'mv_image_folder_uri';
+  static const _imageLabelKey = 'mv_image_folder_label';
 
   @override
   SettingsState build() {
@@ -84,6 +149,12 @@ class SettingsNotifier extends Notifier<SettingsState> {
       themeMode: themeMode,
       defaultFormat: format,
       autoExportToDownloads: autoExport,
+      videoFolderUri: prefs.getString(_videoUriKey),
+      videoFolderLabel: prefs.getString(_videoLabelKey),
+      audioFolderUri: prefs.getString(_audioUriKey),
+      audioFolderLabel: prefs.getString(_audioLabelKey),
+      imageFolderUri: prefs.getString(_imageUriKey),
+      imageFolderLabel: prefs.getString(_imageLabelKey),
     );
   }
 
@@ -108,7 +179,7 @@ class SettingsNotifier extends Notifier<SettingsState> {
     } catch (e) {
       state = state.copyWith(
         engineStatus: EngineStatus.error,
-        engineError: e.toString(),
+        engineError: classifyYtdlpError(e.toString()),
       );
     }
   }
@@ -120,21 +191,71 @@ class SettingsNotifier extends Notifier<SettingsState> {
     );
     try {
       final info = await AndroidBridge.instance.updateEngine();
-      final status = info['status']?.toString() ?? 'UNKNOWN';
       final ver = info['version']?.toString();
       state = state.copyWith(
         engineStatus: EngineStatus.ready,
         ytdlpVersion: ver,
         clearEngineError: true,
       );
-      if (status == 'DONE') return 'Updated yt-dlp to ${ver ?? "latest"}';
-      return 'yt-dlp is already up to date (${ver ?? "latest"})';
+      return 'Updated yt-dlp to ${ver ?? "latest"}';
     } catch (e) {
+      final clean = classifyYtdlpError(e.toString());
       state = state.copyWith(
         engineStatus: EngineStatus.ready,
-        engineError: e.toString(),
+        engineError: clean,
       );
-      rethrow;
+      throw Exception(clean);
+    }
+  }
+
+  Future<PickedFolder?> pickFolderFor(String mediaType) async {
+    final picked = await AndroidBridge.instance.pickFolder();
+    if (picked == null) return null;
+    final prefs = ref.read(sharedPreferencesProvider);
+
+    switch (mediaType.toLowerCase()) {
+      case 'audio':
+        await prefs.setString(_audioUriKey, picked.uri);
+        await prefs.setString(_audioLabelKey, picked.label);
+        state = state.copyWith(
+          audioFolderUri: picked.uri,
+          audioFolderLabel: picked.label,
+        );
+      case 'image':
+      case 'carousel':
+        await prefs.setString(_imageUriKey, picked.uri);
+        await prefs.setString(_imageLabelKey, picked.label);
+        state = state.copyWith(
+          imageFolderUri: picked.uri,
+          imageFolderLabel: picked.label,
+        );
+      default:
+        await prefs.setString(_videoUriKey, picked.uri);
+        await prefs.setString(_videoLabelKey, picked.label);
+        state = state.copyWith(
+          videoFolderUri: picked.uri,
+          videoFolderLabel: picked.label,
+        );
+    }
+    return picked;
+  }
+
+  Future<void> resetFolderFor(String mediaType) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    switch (mediaType.toLowerCase()) {
+      case 'audio':
+        await prefs.remove(_audioUriKey);
+        await prefs.remove(_audioLabelKey);
+        state = state.copyWith(clearAudioFolder: true);
+      case 'image':
+      case 'carousel':
+        await prefs.remove(_imageUriKey);
+        await prefs.remove(_imageLabelKey);
+        state = state.copyWith(clearImageFolder: true);
+      default:
+        await prefs.remove(_videoUriKey);
+        await prefs.remove(_videoLabelKey);
+        state = state.copyWith(clearVideoFolder: true);
     }
   }
 

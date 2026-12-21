@@ -4,11 +4,11 @@
   <p><strong>Free, Open-Source Media Downloader &amp; Library (Standalone Android APK + PC Web/FastAPI App)</strong></p>
 </div>
 
-## Download Standalone Android App (v2.0.1 — No Server Required!)
-Install **MediaVault** directly on any Android phone (`arm64-v8a`). It embeds `yt-dlp` + `FFmpeg` inside the app via [`youtubedl-android`](https://github.com/JunkFood02/youtubedl-android), so it stays **online 24/7 on your phone's own Wi-Fi / 4G / 5G connection** — completely free, private, and open-source with **no PC or server needed**.
+## Download Standalone Android App (v2.1.0 — No Server Required!)
+Install **MediaVault** directly on any Android phone (`arm64-v8a`). It embeds `yt-dlp` + `FFmpeg` + `QuickJS` inside the app via [`youtubedl-android`](https://github.com/JunkFood02/youtubedl-android), so it stays **online 24/7 on your phone's own Wi-Fi / 4G / 5G connection** — completely free, private, and open-source with **no PC or server needed**.
 
-- **Latest APK (GitHub Releases):** [Download `MediaVault-v2.0.1.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v2.0.1/MediaVault-v2.0.1.apk)
-- **Release Notes:** [MediaVault Android v2.0.1](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v2.0.1)
+- **Latest APK (GitHub Releases):** [Download `MediaVault-v2.1.0.apk`](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/download/mediavault-v2.1.0/MediaVault-v2.1.0.apk)
+- **Release Notes:** [MediaVault Android v2.1.0](https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v2.1.0)
 
 ### Android Features
 - **Always Online (Standalone):** Works anywhere on mobile data or Wi-Fi with zero backend setup.

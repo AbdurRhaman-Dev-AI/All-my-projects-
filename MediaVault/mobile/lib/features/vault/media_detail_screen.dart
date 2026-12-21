@@ -81,9 +81,15 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen> {
     try {
       final files = _item.primaryFilePaths;
       final single = (index != null && index < files.length) ? files[index] : null;
+      final customUri = ref.read(settingsProvider).folderUriFor(_item.mediaType);
       final saved = await ref
           .read(localVaultRepositoryProvider)
-          .exportFilesToDownloads(files, indexOnlyPath: single);
+          .exportFilesToDownloads(
+            files,
+            mediaType: _item.mediaType,
+            customTreeUri: customUri,
+            indexOnlyPath: single,
+          );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

@@ -15,7 +15,31 @@ class SettingsScreen extends ConsumerWidget {
       final msg = await ref.read(settingsProvider.notifier).updateEngine();
       messenger.showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _pickFolder(
+    BuildContext context,
+    WidgetRef ref,
+    String mediaType,
+    String displayName,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked =
+          await ref.read(settingsProvider.notifier).pickFolderFor(mediaType);
+      if (picked != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('$displayName folder: ${picked.label}')),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Folder picker failed: $e')),
+      );
     }
   }
 
@@ -142,7 +166,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Runs 100% locally on your phone using your own internet connection. No PC or cloud server required.',
+                  'Runs 100% locally with yt-dlp, FFmpeg, and QuickJS. No PC or cloud server required.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.4,
@@ -212,6 +236,58 @@ class SettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
+          // Custom Save Locations Card (Videos / Audio / Images)
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Text(
+                    'SAVE LOCATIONS',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 0.7,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                _FolderRow(
+                  icon: Icons.videocam_outlined,
+                  title: 'Videos Folder',
+                  subtitle: settings.folderLabelFor('video'),
+                  hasCustom: settings.videoFolderUri != null,
+                  onTap: () => _pickFolder(context, ref, 'video', 'Videos'),
+                  onReset: () =>
+                      ref.read(settingsProvider.notifier).resetFolderFor('video'),
+                ),
+                const Divider(),
+                _FolderRow(
+                  icon: Icons.music_note_outlined,
+                  title: 'Audio Folder',
+                  subtitle: settings.folderLabelFor('audio'),
+                  hasCustom: settings.audioFolderUri != null,
+                  onTap: () => _pickFolder(context, ref, 'audio', 'Audio'),
+                  onReset: () =>
+                      ref.read(settingsProvider.notifier).resetFolderFor('audio'),
+                ),
+                const Divider(),
+                _FolderRow(
+                  icon: Icons.image_outlined,
+                  title: 'Images Folder',
+                  subtitle: settings.folderLabelFor('image'),
+                  hasCustom: settings.imageFolderUri != null,
+                  onTap: () => _pickFolder(context, ref, 'image', 'Images'),
+                  onReset: () =>
+                      ref.read(settingsProvider.notifier).resetFolderFor('image'),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
           // Appearance Card (text-only segments so "System" never wraps)
           GlassCard(
             child: Column(
@@ -274,7 +350,7 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (v) =>
                       ref.read(settingsProvider.notifier).setAutoExport(v),
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto-save to Downloads/MediaVault'),
+                  title: const Text('Auto-save to selected folders'),
                   subtitle: const Text('Appears in Gallery & Files'),
                 ),
                 const SizedBox(height: 6),
@@ -323,7 +399,7 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'MediaVault Android · v2.0.0 · Standalone Open-Source',
+              'MediaVault Android · v2.1.0 · Standalone Open-Source',
               style: AppTheme.monoStyle(
                 fontSize: 10,
                 color: scheme.outline,
@@ -332,6 +408,60 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FolderRow extends StatelessWidget {
+  const _FolderRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.hasCustom,
+    required this.onTap,
+    required this.onReset,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool hasCustom;
+  final VoidCallback onTap;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(icon, size: 20, color: AppColors.primary),
+      title: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTheme.monoStyle(
+          fontSize: 10.5,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (hasCustom)
+            IconButton(
+              onPressed: onReset,
+              tooltip: 'Reset to default',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.restore_rounded, size: 18),
+            ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: scheme.outline,
+          ),
+        ],
+      ),
+      onTap: onTap,
     );
   }
 }

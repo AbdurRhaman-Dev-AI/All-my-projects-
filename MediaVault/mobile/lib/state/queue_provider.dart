@@ -232,11 +232,16 @@ class QueueNotifier extends Notifier<QueueState> {
       );
 
       List<String> exported = const [];
-      if (ref.read(settingsProvider).autoExportToDownloads) {
+      final settings = ref.read(settingsProvider);
+      if (settings.autoExportToDownloads) {
         try {
-          exported = await vault.exportFilesToDownloads(primary);
+          exported = await vault.exportFilesToDownloads(
+            primary,
+            mediaType: mediaType,
+            customTreeUri: settings.folderUriFor(mediaType),
+          );
         } catch (_) {
-          // Keep item in Vault even if public Downloads export fails.
+          // Keep item in Vault even if public folder export fails.
         }
       }
 

@@ -233,6 +233,8 @@ class LocalVaultRepository {
 
   Future<List<String>> exportFilesToDownloads(
     List<String> filePaths, {
+    required String mediaType,
+    String? customTreeUri,
     String? indexOnlyPath,
   }) async {
     final targets = indexOnlyPath != null ? [indexOnlyPath] : filePaths;
@@ -248,6 +250,8 @@ class LocalVaultRepository {
         sourcePath: file.path,
         fileName: fileName,
         mimeType: mime,
+        mediaType: mediaType,
+        customTreeUri: customTreeUri,
       );
       saved.add(location);
     }

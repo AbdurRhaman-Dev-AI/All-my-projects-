@@ -14,10 +14,14 @@ class InspectSheet extends StatefulWidget {
     required this.result,
     required this.defaultFormat,
     required this.onDownload,
+    this.saveFolderLabel,
+    this.onChangeFolder,
   });
 
   final InspectResult result;
   final String defaultFormat;
+  final String? saveFolderLabel;
+  final Future<String?> Function(String mediaType)? onChangeFolder;
   final Future<void> Function({
     required String formatId,
     required List<String> tags,
@@ -31,6 +35,7 @@ class InspectSheet extends StatefulWidget {
 
 class _InspectSheetState extends State<InspectSheet> {
   late String _selectedFormat;
+  String? _folderLabel;
   bool _downloadSubtitles = false;
   bool _submitting = false;
   final TextEditingController _tagsController = TextEditingController();
@@ -40,6 +45,7 @@ class _InspectSheetState extends State<InspectSheet> {
   @override
   void initState() {
     super.initState();
+    _folderLabel = widget.saveFolderLabel;
     final ids = widget.result.formats.map((f) => f.id).toSet();
     if (ids.contains(widget.defaultFormat)) {
       _selectedFormat = widget.defaultFormat;
@@ -344,36 +350,85 @@ class _InspectSheetState extends State<InspectSheet> {
               ),
             ),
 
-            // Sticky bottom action bar
+            // Sticky bottom action bar with Save Location picker
             SafeArea(
               top: false,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
                 decoration: BoxDecoration(
                   color: scheme.surface,
                   border: Border(top: BorderSide(color: scheme.outlineVariant)),
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed:
-                        _submitting ? null : () => _confirm(_selectedFormat),
-                    icon: _submitting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.onChangeFolder != null) ...[
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.folder_outlined,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Save to: ${_folderLabel ?? "Downloads/MediaVault"}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.monoStyle(
+                                fontSize: 10.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          )
-                        : const Icon(Icons.download_rounded, size: 19),
-                    label: Text(
-                      _submitting
-                          ? 'Queueing...'
-                          : 'Download ${humanizeFormatId(_selectedFormat)}',
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              final fmt = widget.result.formats
+                                  .where((f) => f.id == _selectedFormat)
+                                  .firstOrNull;
+                              final kind = fmt?.kind ?? widget.result.mediaType;
+                              final updated =
+                                  await widget.onChangeFolder!(kind);
+                              if (updated != null && mounted) {
+                                setState(() => _folderLabel = updated);
+                              }
+                            },
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            child: const Text('Change'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _submitting
+                            ? null
+                            : () => _confirm(_selectedFormat),
+                        icon: _submitting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 19),
+                        label: Text(
+                          _submitting
+                              ? 'Queueing...'
+                              : 'Download ${humanizeFormatId(_selectedFormat)}',
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

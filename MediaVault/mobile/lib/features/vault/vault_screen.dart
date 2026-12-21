@@ -54,6 +54,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     if (!mounted || res == null) return;
 
     final defaultFormat = ref.read(settingsProvider).defaultFormat;
+    final folderLabel =
+        ref.read(settingsProvider).folderLabelFor(res.mediaType);
 
     final queued = await showModalBottomSheet<bool>(
       context: context,
@@ -61,6 +63,13 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       builder: (_) => InspectSheet(
         result: res,
         defaultFormat: defaultFormat,
+        saveFolderLabel: folderLabel,
+        onChangeFolder: (mediaType) async {
+          final picked = await ref
+              .read(settingsProvider.notifier)
+              .pickFolderFor(mediaType);
+          return picked?.label;
+        },
         onDownload: ({
           required formatId,
           required tags,
@@ -416,10 +425,40 @@ class _FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primary.withValues(alpha: isDark ? 0.25 : 0.16)
+                : scheme.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? AppColors.primary : scheme.outlineVariant,
+              width: selected ? 1.2 : 0.9,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? (isDark ? AppColors.secondary : AppColors.primary)
+                      : scheme.onSurfaceVariant,
+                ),
+          ),
+        ),
+      ),
     );
   }
 }

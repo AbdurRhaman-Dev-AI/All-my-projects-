@@ -1,4 +1,4 @@
-# MediaVault Android v2.0.1 (Standalone Open-Source)
+# MediaVault Android v2.1.0 (Standalone Open-Source)
 
 A **100% standalone, free, open-source** Material 3 Flutter Android app with **`yt-dlp` + `FFmpeg` embedded directly inside the APK** (via [`youtubedl-android`](https://github.com/JunkFood02/youtubedl-android)).
 
@@ -9,7 +9,7 @@ A **100% standalone, free, open-source** Material 3 Flutter Android app with **`
 - **Android Share Sheet** — share any link from YouTube, Instagram, TikTok, Facebook, or X directly into **MediaVault**.
 
 ## Download APK
-- **GitHub Releases:** https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v2.0.1
+- **GitHub Releases:** https://github.com/AbdurRhaman-Dev-AI/All-my-projects-/releases/tag/mediavault-v2.1.0
 
 ## Build from Source
 ```bash

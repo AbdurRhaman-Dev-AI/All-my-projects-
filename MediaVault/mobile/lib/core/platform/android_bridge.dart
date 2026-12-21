@@ -17,10 +17,17 @@ class EngineProgress {
   final String line;
 }
 
+class PickedFolder {
+  const PickedFolder({required this.uri, required this.label});
+
+  final String uri;
+  final String label;
+}
+
 /// Bridge to Android native capabilities:
 /// - Share Sheet intents (`ACTION_SEND`)
-/// - MediaStore `Downloads/MediaVault/` saving
-/// - Standalone on-device `yt-dlp` + `FFmpeg` engine
+/// - MediaStore + Storage Access Framework (custom folder picker)
+/// - Standalone on-device `yt-dlp` + `FFmpeg` + `QuickJS` engine
 class AndroidBridge {
   AndroidBridge._();
 
@@ -90,10 +97,24 @@ class AndroidBridge {
     }
   }
 
+  Future<PickedFolder?> pickFolder() async {
+    if (!Platform.isAndroid) return null;
+    final res = await _storageChannel.invokeMethod<Map<dynamic, dynamic>>(
+      'pickFolder',
+    );
+    if (res == null) return null;
+    final uri = res['uri']?.toString() ?? '';
+    final label = res['label']?.toString() ?? 'Custom Folder';
+    if (uri.isEmpty) return null;
+    return PickedFolder(uri: uri, label: label);
+  }
+
   Future<String> saveToDownloads({
     required String sourcePath,
     required String fileName,
     required String mimeType,
+    String mediaType = 'video',
+    String? customTreeUri,
   }) async {
     if (!Platform.isAndroid) return sourcePath;
     final saved = await _storageChannel.invokeMethod<String>(
@@ -102,6 +123,9 @@ class AndroidBridge {
         'sourcePath': sourcePath,
         'fileName': fileName,
         'mimeType': mimeType,
+        'mediaType': mediaType,
+        if (customTreeUri != null && customTreeUri.isNotEmpty)
+          'customTreeUri': customTreeUri,
       },
     );
     return saved ?? 'Downloads/MediaVault/$fileName';
