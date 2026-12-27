@@ -1,0 +1,50 @@
+name: Publish Result Maker Release
+
+on:
+  push:
+    tags:
+      - 'result-maker-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify release APKs exist
+        run: |
+          ls -lh Result-Maker/release/
+          test -f Result-Maker/release/Result-Maker-v1.0.1.apk || ls Result-Maker/release/Result-Maker-*.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'result-maker-v1.0.1' }}
+          name: Result Maker Android ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.1' }} (100% Offline • Bengali & English)
+          make_latest: 'true'
+          body: |
+            ## Result Maker (রেজাল্ট মেকার) — 100% Offline Android App for Teachers
+
+            Choose the APK matching your phone (**no internet required**):
+            - **`Result-Maker-v1.0.1.apk`** *(recommended)* — Modern 64-bit phones (`arm64-v8a`), **31.97 MB**.
+            - **`Result-Maker-v1.0.1-armv7.apk`** — Older 32-bit phones (`armeabi-v7a`), **28.69 MB**.
+
+            ### How to Install
+            1. Download the APK above on your Android phone (Android 7.0+ / API 24+).
+            2. Tap the downloaded file and allow **Install unknown apps** if prompted.
+            3. Complete the quick 2-step setup on first launch (save your 8-character **Recovery Code** if you enable PIN lock).
+
+            ### Highlights
+            - **Clean 4-card dashboard:** `১ম পর্ব`, `২য় পর্ব`, `৩য় পর্ব`, and `চূড়ান্ত ফলাফল`.
+            - **Exam structure:** Monthly (20) + Term (80) = 100/term, 300/year across 6 customizable default subjects (`বাংলা`, `ইংরেজি`, `গণিত`, `ধর্ম`, `চারু ও কারুকলা`, `বিজ্ঞান`).
+            - **Student management & import:** Search/filter, duplicate-roll guard, compressed photos, and `.xlsx`/`.csv` import.
+            - **Offline document scanner:** Camera A4 guide frame, rotate/crop/4 filters linked directly to students & exams.
+            - **Bengali PDF report cards & tabulation sheets:** HarfBuzz-shaped rendering using bundled `NotoSansBengali` fonts.
+            - **Encrypted local storage:** SQLCipher database with Android Keystore key, PIN/biometric lock, and `.srmbackup` backup/restore.
+          files: |
+            Result-Maker/release/Result-Maker-*.apk
